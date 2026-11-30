@@ -154,7 +154,7 @@ var state = {
   matrix: { q:'', grp:'all', nid:false },
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
-var exportState = { busy:false, blob:null, name:'', err:'' };
+var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
 
 var $app = document.getElementById('app');
 var $topstat = document.getElementById('topstat');
@@ -628,6 +628,10 @@ function viewExport() {
       '<div class="btn-row"><button type="button" class="btn secondary" data-act="download">نزّل الملف على التليفون</button></div>' +
       (CONFIG.uploadUrl ? '<div class="btn-row"><button type="button" class="btn secondary" data-act="upload">ارفع على سيرفر الشركة</button></div>' : '') +
       (state.uploaded ? '<div class="issue ok"><b>اترفع</b>الباكدج وصل على السيرفر.</div>' : '') +
+      (exportState.saving ? '<div class="card"><b>بنحفظ الملف على التليفون</b>' +
+        '<div class="progress"><i id="savebar" style="width:' + Math.round(exportState.saving.done / exportState.saving.total * 100) + '%"></i></div>' +
+        '<p class="sub" id="savetext">بنحفظ الملف ' + Math.round(exportState.saving.done / exportState.saving.total * 100) + '%</p></div>' : '') +
+      (exportState.savedPath ? '<div class="issue ok"><b>الملف اتحفظ على التليفون</b>' + esc(exportState.savedPath) + '</div>' : '') +
       '<p class="sub">لو الواتساب مش بيتفتح، نزّل الملف وابعته من الواتساب عادي.</p></div>';
   } else {
     html += '<div class="btn-row"><button type="button" class="btn" data-act="build"' + (state.shots.length ? '' : ' disabled') + '>جهّز الزيب</button></div>';
@@ -1130,6 +1134,7 @@ async function doShare() {
 
 function doDownload() {
   if (!exportState.blob) return;
+  if (window.Hoimea && window.Hoimea.stageBegin) { nativeSave(); return; }
   var url = URL.createObjectURL(exportState.blob);
   var a = document.createElement('a');
   a.href = url;
@@ -1138,6 +1143,50 @@ function doDownload() {
   a.click();
   setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 4000);
 }
+
+/* الحفظ على التليفون من جوه تطبيق أندرويد: الزيب كبير (ممكن يوصل 40 ميجا)
+   فبيتبعت للتطبيق على أجزاء، والتطبيق بيحفظه في فولدر Downloads ويرجع المسار. */
+async function nativeSave() {
+  if (exportState.saving) return;
+  exportState.saving = { done: 0, total: exportState.blob.size };
+  exportState.savedPath = '';
+  render();
+  var token = await stageBlob(exportState.blob, exportState.name, function (done, total) {
+    exportState.saving = { done: done, total: total };
+    var pct = Math.round(done / total * 100);
+    var bar = document.getElementById('savebar');
+    var txt = document.getElementById('savetext');
+    if (bar) bar.style.width = pct + '%';
+    if (txt) txt.textContent = 'بنحفظ الملف ' + pct + '%';
+  });
+  exportState.saving = null;
+  if (!token) {
+    render();
+    toast('مش قادر أحفظ الملف، جرّب زر واتساب');
+    return;
+  }
+  var path = window.Hoimea.stageSaveToDownloads(token, exportState.name);
+  if (path) {
+    exportState.savedPath = path;
+    render();
+    toast('الملف اتحفظ في ' + path);
+    return;
+  }
+  render();
+  if (window.Hoimea.needsPermission && window.Hoimea.needsPermission()) {
+    toast('وافق على إذن التخزين والملف هيتحفظ لوحده');
+  } else {
+    toast('مش قادر أحفظ الملف، جرّب زر واتساب');
+  }
+}
+window.__saved = function (p) {
+  exportState.savedPath = p || '';
+  render();
+  toast('الملف اتحفظ في Downloads');
+};
+window.__saveFailed = function () {
+  toast('مش قادر أحفظ الملف، جرّب زر واتساب');
+};
 
 
 

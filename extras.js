@@ -277,6 +277,31 @@ function blobToBase64(blob) {
     r.readAsDataURL(blob);
   });
 }
+/* الملفات الكبيرة بتتبعت للتطبيق على أجزاء (~256 كيلو في المرة) بدل ما تتبعت مرة واحدة */
+async function stageBlob(blob, name, onProgress) {
+  var CH = 262144;
+  var token = window.Hoimea.stageBegin(name);
+  if (!token) return '';
+  try {
+    for (var off = 0; off < blob.size; off += CH) {
+      var end = Math.min(off + CH, blob.size);
+      var b64 = await blobToBase64(blob.slice(off, end));
+      if (!window.Hoimea.stageChunk(token, b64)) {
+        try { window.Hoimea.stageAbort(token); } catch (e1) {}
+        return '';
+      }
+      if (onProgress) onProgress(end, blob.size);
+    }
+  } catch (e2) {
+    try { window.Hoimea.stageAbort(token); } catch (e3) {}
+    return '';
+  }
+  if (!window.Hoimea.stageEnd(token)) {
+    try { window.Hoimea.stageAbort(token); } catch (e4) {}
+    return '';
+  }
+  return token;
+}
 async function nativeShare(blob, name, mime) {
   try {
     var f = new File([blob], name, { type: mime });
@@ -288,7 +313,13 @@ async function nativeShare(blob, name, mime) {
     if (e && e.name === 'AbortError') return true;
   }
   try {
-    if (window.Hoimea && window.Hoimea.shareBase64) {
+    if (window.Hoimea && window.Hoimea.stageBegin) {
+      var token = await stageBlob(blob, name);
+      if (token) { window.Hoimea.stageShare(token, name, mime); return true; }
+    }
+  } catch (e3) {}
+  try {
+    if (window.Hoimea && window.Hoimea.shareBase64 && blob.size < 400000) {
       window.Hoimea.shareBase64(await blobToBase64(blob), name, mime);
       return true;
     }
