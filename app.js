@@ -1181,10 +1181,23 @@ function startCapture(stepId) {
 }
 window.__nativePhoto = function (name, stepId) {
   var url = 'https://hoimea.local/__photo/' + encodeURIComponent(name);
-  fetch(url).then(function (r) { return r.blob(); }).then(function (blob) {
-    var f = new File([blob], name, { type: 'image/jpeg' });
-    addFiles(stepId || state.stepId, [f]);
-  }).catch(function () { toast('الصورة مجابتش، جرّب تاني'); });
+  function done(blob) {
+    if (!blob || !blob.size) throw new Error('empty');
+    addFiles(stepId || state.stepId, [new File([blob], name, { type: 'image/jpeg' })]);
+  }
+  function viaBridge() {
+    // fetch() can be blocked when the app runs from the hosted address; the
+    // native bridge hands over the same untouched bytes
+    var b64 = window.Hoimea && window.Hoimea.photoBase64 ? window.Hoimea.photoBase64(name) : '';
+    if (!b64) throw new Error('nobridge');
+    var bin = atob(b64), u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    done(new Blob([u8], { type: 'image/jpeg' }));
+  }
+  fetch(url).then(function (r) { if (!r.ok) throw new Error('http'); return r.blob(); }).then(done)
+    .catch(function () {
+      try { viaBridge(); } catch (e) { toast('الصورة اتصورت بس مدخلتش التطبيق، جرّب تصوّر تاني'); }
+    });
 };
 window.__camError = function (msg) {
   toast(msg || 'الكاميرا مش بتفتح - اسمح للتطبيق بالكاميرا من إعدادات التليفون');
