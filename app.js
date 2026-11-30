@@ -159,6 +159,12 @@ var state = {
 };
 var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
 
+/* الباكدج الشغال والباكدجات المقفولة.
+   الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
+   بمعرّفات صوره، فإقفال باكدج ما بيمسحش أي صورة ولا بياخد مساحة زيادة. */
+var pkgState = { id: '', shotIds: [] };
+var archives = [];
+
 var $app = document.getElementById('app');
 var $topstat = document.getElementById('topstat');
 var $tabbar = document.getElementById('tabbar');
@@ -252,6 +258,107 @@ async function persistKV() {
   await idbPut('kv', { meta: state.meta, checks: state.checks, notes: state.notes, skip: state.skip, globalNote: state.globalNote }, 'state');
 }
 
+/* ---------------- الباكدج: قائمة صوره وإقفاله ---------------- */
+function newPkgId() {
+  return 'pk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+}
+function persistPkg() {
+  if (db) idbPut('kv', { id: pkgState.id, shotIds: pkgState.shotIds }, 'pkg');
+}
+function persistArchives() {
+  if (db) idbPut('kv', archives, 'archives');
+}
+function rememberShot(id) {
+  if (pkgState.shotIds.indexOf(id) < 0) pkgState.shotIds.push(id);
+  persistPkg();
+}
+function forgetShot(id) {
+  var i = pkgState.shotIds.indexOf(id);
+  if (i >= 0) { pkgState.shotIds.splice(i, 1); persistPkg(); }
+}
+
+/* بيقفل الباكدج الحالي ويحفظه في الباكدجات السابقة، وبعدين يفتح باكدج جديد فاضي */
+async function finishPackage(reason) {
+  await settlePending();
+  var pkg = null;
+  if (state.shots.length) {
+    var started = state.shots.reduce(function (m, s) { return m && m < s.ts ? m : s.ts; }, state.shots[0].ts);
+    pkg = {
+      id: pkgState.id,
+      folder: pkgFolderName(),
+      startedAt: started,
+      finishedAt: Date.now(),
+      sentAt: reason === 'sent' ? Date.now() : 0,
+      meta: JSON.parse(JSON.stringify(state.meta)),
+      checks: JSON.parse(JSON.stringify(state.checks)),
+      notes: JSON.parse(JSON.stringify(state.notes)),
+      skip: JSON.parse(JSON.stringify(state.skip)),
+      globalNote: state.globalNote,
+      shotIds: pkgState.shotIds.slice(),
+      count: state.shots.length
+    };
+    archives = archives.filter(function (a) { return a.id !== pkg.id; });
+    archives.unshift(pkg);
+    await persistArchives();
+  }
+  state.shots.forEach(function (s) { if (s.url && s.url.indexOf('blob:') === 0) URL.revokeObjectURL(s.url); });
+  state.shots = [];
+  state.checks = {}; state.notes = {}; state.skip = {}; state.globalNote = '';
+  state.preview = null; state.reject = null;
+  /* مسؤول السلامة بيفضل زي ما هو: نفس الشخص على نفس التليفون */
+  state.meta = { siteName:'', siteCode:'', type:'RT', section:'Civil', date: todayISO(), engineer:'', team:'', officer: state.meta.officer || '', driver:'', plate:'', gov:'', activity:'' };
+  exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
+  state.uploaded = false; state.sentAt = 0; state.sending = false; state.sendErr = '';
+  pkgState = { id: newPkgId(), shotIds: [] };
+  await persistKV();
+  persistPkg();
+  state.screen = 'start';
+  render();
+  return pkg;
+}
+
+/* يرجّع باكدج مقفول للشغل تاني، ومعاه صوره وختمه */
+async function restorePackage(i) {
+  var a = archives[i];
+  if (!a) return;
+  if (pkgState.shotIds.length) await finishPackage('switched');
+  archives = archives.filter(function (x) { return x.id !== a.id; });
+  await persistArchives();
+  pkgState = { id: a.id, shotIds: a.shotIds.slice() };
+  persistPkg();
+  var all = db ? await idbGetAll('shots') : [];
+  var byId = {};
+  (all || []).forEach(function (s) { byId[s.id] = s; });
+  state.shots = a.shotIds.map(function (id) { return byId[id]; }).filter(function (s) { return s && s.blob; });
+  state.shots.sort(function (x, y) { return x.ts - y.ts; });
+  state.shots.forEach(function (s) { s.url = s.thumb || URL.createObjectURL(s.blob); });
+  state.meta = Object.assign({}, state.meta, a.meta);
+  state.checks = a.checks || {}; state.notes = a.notes || {}; state.skip = a.skip || {}; state.globalNote = a.globalNote || '';
+  state.sentAt = a.sentAt || 0; state.sending = false; state.sendErr = ''; state.uploaded = false;
+  state.preview = null; state.reject = null;
+  exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
+  await persistKV();
+  state.screen = 'export';
+  render();
+  toast('الباكدج رجع زي ما كان');
+}
+
+function viewArchive() {
+  var html = '<h1>الباكدجات السابقة</h1>';
+  if (!archives.length) {
+    html += '<div class="empty">مفيش باكدجات مقفولة لسه</div>';
+  } else {
+    html += '<p class="sub">دي الباكدجات اللي اتقفلت. صورها وأصلها محفوظين على التليفون.</p>';
+    archives.forEach(function (a, i) {
+      html += '<div class="card"><b>' + esc(a.folder) + '</b>' +
+        '<p class="sub">' + a.count + ' صورة · اتقفل ' + esc(Helpers.stampText(a.finishedAt)) +
+        (a.sentAt ? ' · التقرير اتبعت' : '') + '</p>' +
+        '<div class="btn-row"><button type="button" class="btn secondary" data-act="restore-pkg" data-i="' + i + '">افتح الباكدج ده تاني</button></div></div>';
+    });
+  }
+  return html;
+}
+
 /* ---------------- helpers ---------------- */
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -317,6 +424,7 @@ function render() {
   else if (state.screen === 'step') html = viewStep();
   else if (state.screen === 'export') html = viewExport();
   else if (state.screen === 'report') html = viewReport();
+  else if (state.screen === 'archive') html = viewArchive();
   if (state.storage === 'memory' && state.screen !== 'home') {
     html = '<div class="issue bad" style="margin:8px 0"><b>التخزين المؤقت بس</b>الصور هتضيع لو قفلت التطبيق. متقفلش التطبيق قبل ما تجهّز الباكدج.</div>' + html;
   }
@@ -340,9 +448,9 @@ function renderTop() {
 }
 
 function renderTabs() {
-  var show = ['steps','step','report','export'].indexOf(state.screen) >= 0;
+  var show = ['steps','step','report','export','archive'].indexOf(state.screen) >= 0;
   $tabbar.style.display = show ? 'flex' : 'none';
-  var map = { steps:['steps','step'], report:['report'], export:['export'] };
+  var map = { steps:['steps','step'], report:['report'], export:['export','archive'] };
   Array.prototype.forEach.call($tabbar.querySelectorAll('.tab'), function (b) {
     var k = b.getAttribute('data-nav');
     b.classList.toggle('active', map[k].indexOf(state.screen) >= 0);
@@ -625,7 +733,7 @@ function viewExport() {
   /* ارسل التقرير: بيتبعت لوحده على السيرفر (إكسل خفيف بالصور جوّاه) من غير زيب */
   if (CONFIG.uploadUrl) {
     html += '<div class="card"><b>تقرير الإكسل</b>' +
-      '<p class="sub">زرار واحد: التقرير يتبعت للمسؤول على طول، من غير ما تجهّز الزيب ومن غير واتساب.</p>' +
+      '<p class="sub">ابعت لمسؤول السلامه</p>' +
       '<div class="btn-row"><button type="button" class="btn" data-act="send-report"' +
       (state.sending ? ' disabled' : '') + '>' + (state.sentAt ? 'ارسل التقرير تاني' : 'ارسل التقرير') + '</button></div>' +
       (state.sending ? '<div class="issue"><b>بنبعت التقرير</b>استنى شوية...</div>' : '') +
@@ -663,6 +771,9 @@ function viewExport() {
 
   html += '<h2>ابدأ باكدج جديد</h2>' +
     '<div class="btn-row"><button type="button" class="btn ghost" data-act="reset">امسح كل حاجة وابدأ من الأول</button></div>';
+  if (archives.length) {
+    html += '<div class="btn-row"><button type="button" class="btn ghost" data-nav="archive">الباكدجات السابقة (' + archives.length + ')</button></div>';
+  }
   return html;
 }
 
@@ -684,6 +795,7 @@ function bindEvents() {
     else if (act === 'open-step') { state.stepId = stepId; state.screen = 'step'; render(); }
     else if (act === 'capture') { startCapture(stepId); }
     else if (act === 'del-shot') { delShot(t.getAttribute('data-id')); }
+    else if (act === 'restore-pkg') { restorePackage(parseInt(t.getAttribute('data-i'), 10)); }
     else if (act === 'nowork') {
       var nwSid = t.getAttribute('data-step');
       var nwLabel = t.getAttribute('data-label');
@@ -878,6 +990,7 @@ async function addFiles(stepId, fileList) {
     rec.ready = false;
     state.shots.push(rec);
     existing.push(rec);
+    rememberShot(rec.id);
     state.preview = { id: rec.id, url: rec.thumb, ts: ts, stepId: stepId, pending: true };
     render();
     toast('تم');
@@ -957,6 +1070,7 @@ async function delShot(id) {
   var s = state.shots[idx];
   if (s.url) URL.revokeObjectURL(s.url);
   state.shots.splice(idx, 1);
+  forgetShot(id);
   if (db) await idbDel('shots', id);
   render();
 }
@@ -969,6 +1083,7 @@ async function doReset() {
     state.preview = null; state.reject = null;
     state.meta = { siteName:'', siteCode:'', type:'RT', section:'Civil', date:todayISO(), engineer:'', team:'', officer:'', driver:'', plate:'', gov:'', activity:'' };
     exportState = { busy:false, blob:null, name:'', err:'' };
+    archives = []; pkgState = { id: newPkgId(), shotIds: [] };
     if (db) { await idbClear('shots'); await idbClear('kv'); }
     state.screen = 'start';
     doReset._armed = false;
@@ -1302,8 +1417,8 @@ async function doSendReport() {
     if (!res.ok) throw new Error('http ' + res.status);
     state.sentAt = Date.now();
     state.sending = false;
-    render();
-    toast('التقرير اتبعت');
+    var closed = await finishPackage('sent');
+    toast(closed ? 'التقرير اتبعت - الباكدج اتقفل وبدأت واحد جديد' : 'التقرير اتبعت');
   } catch (e) {
     state.sending = false;
     state.sendErr = 'اتأكد من النت ومن الكود وجرّب تاني.';
@@ -1415,6 +1530,7 @@ window.__camError = function (msg) {
 window.__appBack = function () {
   if (state.preview || state.reject) { revokePreviewUrl(); state.preview = null; state.reject = null; render(); return true; }
   if (state.screen === 'step') { state.screen = 'steps'; render(); return true; }
+  if (state.screen === 'archive') { state.screen = 'export'; render(); return true; }
   if (state.screen !== 'home') { state.screen = 'home'; render(); return true; }
   return false;
 };
@@ -1442,7 +1558,20 @@ async function boot() {
       if (kv.globalNote) state.globalNote = kv.globalNote;
     }
     var shots = await idbGetAll('shots');
-    state.shots = (shots || []).filter(function (s) { return s && s.blob; });
+    var allShots = (shots || []).filter(function (s) { return s && s.blob; });
+    var byId = {};
+    allShots.forEach(function (s) { byId[s.id] = s; });
+    var pkgKV = await idbGet('kv', 'pkg');
+    var archKV = await idbGet('kv', 'archives');
+    archives = Array.isArray(archKV) ? archKV : [];
+    if (pkgKV && pkgKV.id && Array.isArray(pkgKV.shotIds)) {
+      pkgState = { id: pkgKV.id, shotIds: pkgKV.shotIds.slice() };
+    } else {
+      // أول تشغيل بعد التحديث: الصور اللي على التليفون بتاعة الباكدج اللي شغال
+      pkgState = { id: newPkgId(), shotIds: allShots.map(function (s) { return s.id; }) };
+      persistPkg();
+    }
+    state.shots = pkgState.shotIds.map(function (id) { return byId[id]; }).filter(function (s) { return !!s; });
     var REMAP = { car_license:'car_licenses', driver_license:'car_licenses', risk_blank:'risk_sheets' };
     state.shots.forEach(function (s) { if (REMAP[s.stepId]) s.stepId = REMAP[s.stepId]; });
     state.shots.sort(function (a, b) { return a.ts - b.ts; });
@@ -1481,7 +1610,9 @@ window.__app = {
   render: render, addFiles: addFiles, pkgFolderName: pkgFolderName,
   buildReportHtml: buildReportHtml, buildReportText: buildReportText,
   Helpers: Helpers, buildReportXlsx: buildReportXlsx, go: function (s) { state.screen = s; render(); },
-  settlePending: settlePending
+  settlePending: settlePending,
+  finishPackage: finishPackage, restorePackage: restorePackage,
+  archives: function () { return archives.slice(); }, pkgState: function () { return pkgState; }
 };
 
 function overlayHtml() {
