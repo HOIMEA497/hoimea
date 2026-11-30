@@ -514,7 +514,7 @@ function viewStep() {
   if (n) {
     html += '<div class="thumbs">';
     shots.forEach(function (s) {
-      html += '<div class="thumb"><img src="' + s.url + '" alt="">' +
+      html += '<div class="thumb"><img src="' + (s.thumb || s.url) + '" alt="">' +
         (s.warn ? '<span class="badge-warn">مش واضحة</span>' : '') +
         '<button type="button" class="del" data-act="del-shot" data-id="' + s.id + '" aria-label="امسح">×</button></div>';
     });
@@ -654,7 +654,7 @@ function viewExport() {
       (exportState.savedPath ? '<div class="issue ok"><b>الملف اتحفظ على التليفون</b>' + esc(exportState.savedPath) + '</div>' : '') +
       '<p class="sub">لو الواتساب مش بيتفتح، نزّل الملف وابعته من الواتساب عادي.</p></div>';
   } else {
-    html += '<div class="btn-row"><button type="button" class="btn" data-act="build"' + (state.shots.length ? '' : ' disabled') + '>جهّز الزيب</button></div>';
+    html += '<div class="btn-row"><button type="button" class="btn" data-act="build"' + (state.shots.length ? '' : ' disabled') + '>جهّز الملف</button></div>';
     if (!state.shots.length) html += '<div class="empty">مفيش صور لسه</div>';
   }
 
@@ -714,10 +714,10 @@ function bindEvents() {
     else if (act === 'print') { doPrint(); }
     else if (act === 'excel') { doExcelShare(); }
     else if (act === 'pdf') { doPdfShare(); }
-    else if (act === 'close-overlay') { state.preview = null; state.reject = null; render(); }
+    else if (act === 'close-overlay') { revokePreviewUrl(); state.preview = null; state.reject = null; render(); }
     else if (act === 'retake') {
       var rsid = state.reject ? state.reject.stepId : state.stepId;
-      state.reject = null; state.preview = null; render();
+      revokePreviewUrl(); state.reject = null; state.preview = null; render();
       startCapture(rsid);
     }
     else if (act === 'print-share') { doPrintShare(); }
@@ -869,16 +869,73 @@ async function addFiles(stepId, fileList) {
       render();
       return;
     }
-    try { rec.stamp = await Helpers.stampFile(f, ts); } catch (e) { rec.stamp = null; }
-    rec.sha = await Helpers.sha256(f);
-    rec.url = URL.createObjectURL(rec.stamp || f);
+    /* الصورة بتظهر على طول بالنسخة المصغّرة، والختم والبصمة والحفظ
+       بيكملوا في الخلفية (finishShot) عشان مفيش انتظار بعد التصوير */
+    rec.thumb = (q && q.thumb) || '';
+    rec.url = rec.thumb;
+    rec.stamp = null;
+    rec.sha = '';
+    rec.ready = false;
     state.shots.push(rec);
     existing.push(rec);
-    state.preview = { url: URL.createObjectURL(rec.stamp || f), ts: ts, stepId: stepId };
-    if (db) await idbPut('shots', rec);
+    state.preview = { id: rec.id, url: rec.thumb, ts: ts, stepId: stepId, pending: true };
+    render();
+    toast('تم');
+    finishShot(rec, f);
   }
-  if (state.screen === 'step') render(); else render();
-  toast('تم');
+}
+
+/* ---------------- تجهيز الصورة في الخلفية ----------------
+   الختم (تاريخ وساعة) والبصمة وحفظ الصورة على الموبايل بيكلفوا أكتر من
+   ثانية على صورة كاميرا كاملة، وكانوا بيأخّروا ظهور الصورة. بقوا بيشتغلوا
+   بعد ما الصورة تظهر، وواحد ورا التاني عشان الذاكرة ما تتزحمش. */
+var captureJobs = [];
+var captureChain = Promise.resolve();
+
+function queueCaptureJob(fn) {
+  var p = captureChain.then(fn, fn);
+  captureChain = p.catch(function () {});
+  captureJobs.push(p);
+  p.catch(function () {}).then(function () {
+    var i = captureJobs.indexOf(p);
+    if (i >= 0) captureJobs.splice(i, 1);
+  });
+  return p;
+}
+
+/* لازم تتنفذ قبل أي تصدير: مفيش زيب أو تقرير قبل ما كل صورة يبقى ليها ختم وبصمة */
+function settlePending() {
+  return Promise.all(captureJobs.slice());
+}
+
+function finishShot(rec, f) {
+  return queueCaptureJob(async function () {
+    if (!rec.stamp) {
+      try { rec.stamp = await Helpers.stampFile(f, rec.ts); } catch (e) { rec.stamp = null; }
+    }
+    if (!rec.sha) {
+      try { rec.sha = await Helpers.sha256(f); } catch (e) { rec.sha = ''; }
+    }
+    rec.ready = true;
+    if (db) { try { await idbPut('shots', rec); } catch (e) {} }
+    var mine = state.preview && state.preview.id === rec.id;
+    if (mine) {
+      if (rec.stamp) {
+        var u = URL.createObjectURL(rec.stamp);
+        revokePreviewUrl();
+        state.preview.url = u;
+      }
+      state.preview.pending = false;
+      render();
+    } else if (state.screen === 'step' || state.screen === 'steps' || state.screen === 'export') {
+      render();
+    }
+  });
+}
+
+function revokePreviewUrl() {
+  var u = state.preview && state.preview.url;
+  if (u && u.indexOf('blob:') === 0) { try { URL.revokeObjectURL(u); } catch (e) {} }
 }
 
 function uniqueName(name, folder) {
@@ -1114,6 +1171,7 @@ async function doBuild() {
   exportState.busy = true; exportState.blob = null; exportState.err = '';
   render();
   try {
+    await settlePending();
     var folder = pkgFolderName();
     var entries = [];
     var idxBlob = new Blob([buildIndexText()], { type: 'text/plain;charset=utf-8' });
@@ -1228,6 +1286,7 @@ async function doSendReport() {
   state.sendErr = '';
   render();
   try {
+    await settlePending();
     var blob = await buildReportXlsx();
     var fd = new FormData();
     var nm = 'REPORT-' + pkgFolderName().replace(/\s+/g, '_') + '.xlsx';
@@ -1354,7 +1413,7 @@ window.__camError = function (msg) {
 
 /* زر الرجوع في تطبيق أندرويد */
 window.__appBack = function () {
-  if (state.preview || state.reject) { state.preview = null; state.reject = null; render(); return true; }
+  if (state.preview || state.reject) { revokePreviewUrl(); state.preview = null; state.reject = null; render(); return true; }
   if (state.screen === 'step') { state.screen = 'steps'; render(); return true; }
   if (state.screen !== 'home') { state.screen = 'home'; render(); return true; }
   return false;
@@ -1389,7 +1448,9 @@ async function boot() {
     state.shots.sort(function (a, b) { return a.ts - b.ts; });
   }
   if (!state.meta.date) state.meta.date = todayISO();
-  state.shots.forEach(function (s) { s.url = URL.createObjectURL(s.blob); });
+  state.shots.forEach(function (s) { s.url = s.thumb || URL.createObjectURL(s.blob); });
+  /* صور اتقفل التطبيق وهي لسه بتتجهّز: نكمّلها بدل ما تفضل من غير ختم أو بصمة */
+  state.shots.forEach(function (s) { if (!s.stamp || !s.sha) finishShot(s, s.blob); });
 
   bindEvents();
   state.screen = 'home';
@@ -1419,7 +1480,8 @@ window.__app = {
   state: state, STEPS: STEPS, buildZip: buildZip, buildIndexText: buildIndexText,
   render: render, addFiles: addFiles, pkgFolderName: pkgFolderName,
   buildReportHtml: buildReportHtml, buildReportText: buildReportText,
-  Helpers: Helpers, buildReportXlsx: buildReportXlsx, go: function (s) { state.screen = s; render(); }
+  Helpers: Helpers, buildReportXlsx: buildReportXlsx, go: function (s) { state.screen = s; render(); },
+  settlePending: settlePending
 };
 
 function overlayHtml() {
@@ -1437,7 +1499,7 @@ function overlayHtml() {
   if (state.preview) {
     return '<div class="overlay"><div class="ovcard">' +
       '<img class="ovimg" src="' + state.preview.url + '" alt="">' +
-      '<p class="okline">اتحفظت · <span class="mono">' + Helpers.stampText(state.preview.ts) + '</span></p>' +
+      '<p class="okline">' + (state.preview.pending ? 'بنجهّز الصورة وحفظها...' : 'اتحفظت · <span class="mono">' + Helpers.stampText(state.preview.ts) + '</span>') + '</p>' +
       '<div class="btn-row"><button type="button" class="btn" data-act="close-overlay">تم</button></div>' +
       '</div></div>';
   }

@@ -40,9 +40,12 @@ var Helpers = (function () {
     return blob;
   }
 
-  /* فحص وضوح الصورة: تباين الحواف (لابلاسيان) + الإضاءة */
+  /* فحص وضوح الصورة: تباين الحواف (لابلاسيان) + الإضاءة
+     بيرجّع كمان صورة مصغّرة (thumb) عشان الصورة تظهر على طول من غير ما
+     الموبايل يفكّ الصورة الأصلية الكبيرة تاني للعرض */
   async function analyze(file) {
     var bmp = await createImageBitmap(file);
+    var fw = bmp.width, fh = bmp.height;
     var w = 320;
     var h = Math.max(1, Math.round(bmp.height * w / bmp.width));
     var c = document.createElement('canvas');
@@ -71,9 +74,11 @@ var Helpers = (function () {
     if (variance < 45) warn = 'blur';
     else if (mean < 45) warn = 'dark';
     else if (mean > 248) warn = 'bright';
+    var thumb = '';
+    try { thumb = c.toDataURL('image/jpeg', 0.7); } catch (e) { thumb = ''; }
     if (bmp.close) bmp.close();
     c.width = c.height = 0;
-    return { variance: Math.round(variance), brightness: Math.round(mean), warn: warn, w: bmp.width, h: bmp.height };
+    return { variance: Math.round(variance), brightness: Math.round(mean), warn: warn, w: fw, h: fh, thumb: thumb };
   }
 
   async function sha256(file) {
