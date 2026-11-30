@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b5fa5">
+<title>HOIMEA</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <img class="brand-logo" src="icons/logo.png" alt="HOI MEA">
+    <span class="brand-text">HOIMEA</span>
+  </div>
+  <div class="topstat" id="topstat"></div>
+</header>
+
+<main id="app" class="app"></main>
+
+<nav class="tabbar" id="tabbar">
+  <button type="button" class="tab" data-nav="steps">الخطوات</button>
+  <button type="button" class="tab" data-nav="report">التقرير</button>
+  <button type="button" class="tab" data-nav="export">الباكدج</button>
+</nav>
+
+<input type="file" id="cam" class="cam-hidden" accept="image/*" capture="environment">
+
+<div id="overlay"></div>
+<div id="toast" class="toast" hidden></div>
+<script src="extras.js"></script>
+<script src="xlsx.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
