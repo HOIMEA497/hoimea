@@ -173,15 +173,128 @@
       });
   }
 
+  /* ---- reading the spreadsheet in the browser ---- */
+  function loadXlsx() {
+    return new Promise(function (res, rej) {
+      if (window.XLSX) return res();
+      var s = document.createElement('script');
+      s.src = 'xlsx-read.js';
+      s.onload = function () { window.XLSX ? res() : rej(new Error('lib')); };
+      s.onerror = function () { rej(new Error('lib')); };
+      document.head.appendChild(s);
+    });
+  }
+  function cell(v) {
+    if (v == null) return '';
+    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    return String(v).replace(/\u00a0/g, ' ').trim();
+  }
+  function serialDay(n) {
+    return new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 86400000).toISOString().slice(0, 10);
+  }
+  function day(v) {
+    if (v == null || v === '') return '';
+    if (typeof v === 'number' && v > 1 && v < 100000) return serialDay(v);
+    var t = String(v).trim();
+    if (!t) return '';
+    var m = t.match(/^(\d{4,5})(\.\d+)?(\s|$)/);
+    if (m) return serialDay(Number(m[1]));
+    return t;
+  }
+  function put(o, k, v) { if (v) o[k] = v; }
+  function rowsOf(wb, name) {
+    var ws = wb.Sheets[name];
+    if (!ws) return [];
+    var rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '', blankrows: true });
+    if (ws['!ref']) {
+      var rg = XLSX.utils.decode_range(ws['!ref']);
+      for (var R = rg.s.r; R <= rg.e.r; R++) {
+        var row = rows[R];
+        if (!row) continue;
+        for (var C = rg.s.c; C <= rg.e.c; C++) {
+          var c = ws[XLSX.utils.encode_cell({ r: R, c: C })];
+          if (!c) continue;
+          if ((row[C] === '' || row[C] == null) && c.l && c.l.Target) row[C] = String(c.l.Target);
+        }
+      }
+    }
+    return rows;
+  }
+  function parseMatrix(wb, stripNid) {
+    var out = [];
+    rowsOf(wb, 'Field team').slice(1).forEach(function (r) {
+      if (!cell(r[4])) return;
+      var o = { name: cell(r[4]), cid: cell(r[1]), nid: cell(r[2]), mob: cell(r[3]), dept: cell(r[0]),
+        title: cell(r[6]), status: cell(r[5]), contractor: cell(r[7]), group: 'Field team', courses: {} };
+      var map = { 'WAH-P': 9, 'WAH-T': 10, RA: 11, FA: 12, FF: 13, EC: 14, MCU: 15 };
+      for (var k in map) o.courses[k] = day(r[map[k]]) || null;
+      out.push(o);
+    });
+    rowsOf(wb, 'Safety team').slice(1).forEach(function (r) {
+      if (!cell(r[3])) return;
+      var o = { name: cell(r[3]), cid: cell(r[0]), nid: cell(r[1]), mob: cell(r[2]), dept: 'Safety',
+        title: cell(r[5]), status: cell(r[4]), contractor: cell(r[6]), group: 'Safety team', courses: {} };
+      var map = { 'WAH-P': 10, 'WAH-T': 11, RA: 12, FA: 13, FF: 14, EC: 15, PPE: 16, Lifting: 17,
+        Scaffold: 18, NEBOSH: 19, OSHA: 20, ISO45001: 21, MCU: 22, RDT: 23, Legal: 24 };
+      for (var k2 in map) o.courses[k2] = day(r[map[k2]]) || null;
+      out.push(o);
+    });
+    if (stripNid) out.forEach(function (o) { delete o.nid; });
+    return out;
+  }
+  function parsePPE(wb) {
+    var out = [];
+    rowsOf(wb, 'In House Team').slice(1).forEach(function (r) {
+      if (!cell(r[0]) && !cell(r[4])) return;
+      var o = { g: 'in' };
+      put(o, 'i', cell(r[0])); put(o, 'a', cell(r[1])); put(o, 'b', cell(r[2])); put(o, 'm', day(r[3]));
+      put(o, 's', cell(r[4])); put(o, 'inv', cell(r[5])); put(o, 'cs', cell(r[6])); put(o, 'c', day(r[7]));
+      put(o, 'e', day(r[8])); put(o, 'k', day(r[9])); put(o, 'o', cell(r[10])); put(o, 'd', cell(r[11]));
+      out.push(o);
+    });
+    rowsOf(wb, 'Subcontractor').slice(1).forEach(function (r) {
+      if (!cell(r[2]) && !cell(r[6])) return;
+      var o = { g: 'sub' };
+      put(o, 'i', cell(r[2])); put(o, 'b', cell(r[3])); put(o, 'm', day(r[4])); put(o, 'p', cell(r[5]));
+      put(o, 's', cell(r[6])); put(o, 'inv', cell(r[7])); put(o, 'e', day(r[8])); put(o, 'k', day(r[9]));
+      put(o, 'c', day(r[10])); put(o, 'w1', day(r[11])); put(o, 'w2', day(r[12]));
+      put(o, 'w3', day(r[13])); put(o, 'w4', day(r[14])); put(o, 'o', cell(r[1])); put(o, 'd', cell(r[0]));
+      out.push(o);
+    });
+    return out;
+  }
+  function readWorkbook(f, stripNid) {
+    return f.arrayBuffer().then(function (buf) {
+      var wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
+      var names = wb.SheetNames.map(function (n) { return String(n).trim(); });
+      var sets = [];
+      if (names.indexOf('Field team') >= 0 || names.indexOf('Safety team') >= 0) {
+        sets.push({ kind: 'matrix', records: parseMatrix(wb, stripNid) });
+      }
+      if (names.indexOf('In House Team') >= 0 || names.indexOf('Subcontractor') >= 0) {
+        sets.push({ kind: 'ppe', records: parsePPE(wb) });
+      }
+      return sets;
+    });
+  }
+
   function upload() {
     var f = $('file').files && $('file').files[0];
     if (!f) { say($('upMsg'), 'اختار ملف الإكسيل الأول.', true); return; }
-    var fd = new FormData();
-    fd.append('file', f);
-    if ($('stripNid').checked) fd.append('strip_nid', '1');
+    var strip = $('stripNid').checked;
     $('upload').disabled = true;
-    say($('upMsg'), 'بيتم الرفع...');
-    fetch(FN + '?admin=1&json=1&key=' + encodeURIComponent(KEY), { method: 'POST', body: fd })
+    say($('upMsg'), 'بيتم قراءة الملف...');
+    loadXlsx()
+      .then(function () { return readWorkbook(f, strip); })
+      .then(function (sets) {
+        if (!sets.length) throw new Error('sheets');
+        say($('upMsg'), 'بيتم الرفع...');
+        return fetch(FN + '?admin=1&json=1&key=' + encodeURIComponent(KEY), {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ source: f.name, strip_nid: strip, datasets: sets }),
+        });
+      })
       .then(function (r) {
         if (r.status === 401) throw new Error('key');
         if (!r.ok) throw new Error('server');
@@ -206,7 +319,11 @@
         loadMeta();
       })
       .catch(function (e) {
-        say($('upMsg'), e.message === 'key' ? 'الكود غلط. اعمل دخول تاني.' : 'الرفع فشل. جرّب تاني.', true);
+        var msg = 'الرفع فشل. جرّب تاني.';
+        if (e.message === 'key') msg = 'الكود غلط. اعمل دخول تاني.';
+        else if (e.message === 'sheets') msg = 'الملف مش فيه شيتات معروفة (Field team أو In House Team).';
+        else if (e.message === 'lib') msg = 'مكتبة قراءة الإكسيل مش موجودة. افتح الصفحة تاني.';
+        say($('upMsg'), msg, true);
         if (e.message === 'key') { localStorage.removeItem('hoimea.adminkey'); show($('panel'), false); show($('loginCard'), true); }
       })
       .then(function () { $('upload').disabled = false; });
