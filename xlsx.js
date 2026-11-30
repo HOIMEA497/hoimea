@@ -176,7 +176,10 @@ async function buildReportXlsx() {
   add(['الفولدر', 'الخطوة', 'المطلوب', 'المتصور', 'الحالة'], 2);
   STEPS.forEach(function (st) {
     var n = countFor(st.id);
-    add([st.folder, st.title, String(st.min), String(n), n < st.min ? 'ناقص' : 'تمام']);
+    var sk = skipFor(st.id);
+    var status = sk.length ? ('لا يوجد عمل: ' + sk.map(function (k) { return k.label; }).join(' + '))
+      : (n < st.min ? 'ناقص' : 'تمام');
+    add([st.folder, st.title, String(st.min), String(n), status]);
   });
   add([]);
 

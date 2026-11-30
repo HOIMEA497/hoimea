@@ -126,8 +126,10 @@ function reportBodyHtml() {
   STEPS.forEach(function (st) {
     var n = countFor(st.id);
     var bad = state.shots.filter(function (s) { return s.stepId === st.id && s.warn; }).length;
-    var status = n < st.min ? 'ناقص' : (bad ? 'فيه صور مش واضحة' : 'تمام');
-    h += '<tr class="' + (n < st.min ? 'rbad' : '') + '"><td>' + esc(st.folder) + '</td><td>' + esc(st.title) +
+    var sk = skipFor(st.id);
+    var status = sk.length ? ('لا يوجد عمل: ' + sk.map(function (k) { return k.label; }).join(' + '))
+      : (n < st.min ? 'ناقص' : (bad ? 'فيه صور مش واضحة' : 'تمام'));
+    h += '<tr class="' + ((n < st.min && !sk.length) ? 'rbad' : '') + '"><td>' + esc(st.folder) + '</td><td>' + esc(st.title) +
       '</td><td class="c">' + st.min + '</td><td class="c">' + n + '</td><td>' + status + '</td></tr>';
   });
   h += '</table>';
@@ -146,6 +148,21 @@ function reportBodyHtml() {
       var cls = c.v === true ? 'rok' : (c.v === false ? 'rbad' : 'rwarn');
       h += '<tr class="' + cls + '"><td>' + esc(c.step.folder) + ' - ' + esc(c.step.title) + '</td><td>' +
         esc(c.q) + '</td><td>' + label + '</td></tr>';
+    });
+    h += '</table>';
+  }
+
+  var skips = [];
+  STEPS.forEach(function (st) {
+    skipFor(st.id).forEach(function (k) { skips.push({ step: st, label: k.label, ts: k.ts }); });
+  });
+  if (skips.length) {
+    h += '<h2>بنود لا يوجد عمل</h2><table class="rtable">';
+    h += '<tr><th>الفولدر</th><th>الخطوة</th><th>البند</th><th>مسؤول السلامة</th><th>وقت الإعلان</th></tr>';
+    skips.forEach(function (s) {
+      var stp = Helpers.stampText(s.ts).split(' ');
+      h += '<tr><td>' + esc(s.step.folder) + '</td><td>' + esc(s.step.title) + '</td><td>' + esc(s.label) +
+        '</td><td>' + esc(state.meta.officer || '-') + '</td><td class="c">' + esc(stp[0]) + '<br>' + esc(stp[1] || '') + '</td></tr>';
     });
     h += '</table>';
   }
@@ -219,7 +236,9 @@ function buildReportText() {
   L.push('-------------');
   STEPS.forEach(function (st) {
     var n = countFor(st.id);
-    L.push((n < st.min ? '[ناقص] ' : '[تمام] ') + st.folder + ' - ' + st.title + ' (' + n + '/' + st.min + ')');
+    var sk = skipFor(st.id);
+    if (sk.length) L.push('[لا يوجد عمل] ' + st.folder + ' - ' + st.title + ': ' + sk.map(function (k) { return k.label; }).join(' + '));
+    else L.push((n < st.min ? '[ناقص] ' : '[تمام] ') + st.folder + ' - ' + st.title + ' (' + n + '/' + st.min + ')');
   });
   L.push('');
   L.push('قائمة الصور');

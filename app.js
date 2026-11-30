@@ -36,11 +36,6 @@ var STEPS = [
   { id:'car_rear', folder:'Car', title:'العربية من ورا + اللوحة', min:1, max:4,
     shoot:'صورة من ورا، واللوحة الخلفية تكون مقروءة (الأرقام والحروف).',
     checks:[{id:'plate', q:'اللوحة الخلفية واضحة ومقروءة؟'}] },
-  { id:'car_glass', folder:'Car', title:'الزجاج والفوانيس', min:1, max:4,
-    shoot:'صور تبين الزجاج الأمامي والفوانيس، مفيش كسر ولا شروخ.' },
-  { id:'car_tires', folder:'Car', title:'الكاوتش - 4 صور', min:4, max:4,
-    shoot:'صورة لكل عجلة لوحدها. تبين النقشة وسلامة الكاوتش.',
-    checks:[{id:'tires_ok', q:'كل الكاوتش سليم ومفيهوش تلف؟'}] },
   { id:'car_belts_front', folder:'Car', title:'الأحزمة الأمامية', min:1, max:3,
     shoot:'صورة للحزامين الأماميين وهما مربوطين.' },
   { id:'car_belts_rear', folder:'Car', title:'الأحزمة الخلفية', min:1, max:3,
@@ -52,27 +47,27 @@ var STEPS = [
   { id:'car_dash', folder:'Car', title:'لمبات التشيك - صورتين', min:2, max:4,
     shoot:'صورة للعداد قبل التشغيل (اللمبات مولعة) وصورة بعد التشغيل (اللمبات طفت).',
     checks:[{id:'dash_off', q:'اللمبات بتطفى بعد التشغيل؟'}] },
-  { id:'car_license', folder:'Car', title:'رخصة العربية', min:1, max:2,
-    shoot:'صورة واضحة للرخصة، تاريخ الانتهاء يبان.',
-    checks:[{id:'car_lic_valid', q:'تاريخ انتهاء رخصة العربية مقروء ولسه ساري؟'}] },
-  { id:'driver_license', folder:'Car', title:'رخصة السواق', min:1, max:2,
-    shoot:'صورة واضحة لرخصة القيادة، تاريخ الانتهاء يبان.',
-    checks:[{id:'drv_lic_valid', q:'رخصة السواق سارية ومقروءة؟'}] },
-  { id:'car_kit', folder:'Car', title:'عدة العربية مع بعض', min:1, max:3,
+  { id:'car_licenses', folder:'Car', title:'رخصة العربية ورخصة السواق', min:2, max:4,
+    shoot:'صورة واضحة لرخصة العربية وصورة واضحة لرخصة السواق، وتاريخ الانتهاء يبان في الاتنين.',
+    checks:[
+      {id:'car_lic_valid', q:'تاريخ انتهاء رخصة العربية مقروء ولسه ساري؟'},
+      {id:'drv_lic_valid', q:'رخصة السواق سارية ومقروءة؟'}
+    ] },
+  { id:'car_kit', folder:'Car', title:'شنطة الاسعافات والمثلث وطفاية السياره', min:1, max:3,
     shoot:'صورة واحدة فيها: شنطة الإسعافات الصغيرة + المثلث (أو القمع) + الطفاية الصغيرة.',
     rule:'الصغيرة اللي مع الإسعافات والمثلث دي طفاية العربية، وأي ماركة عادي.' },
-  { id:'car_ext', folder:'Car', title:'طفاية العربية - كلوز أب', min:1, max:3,
+  { id:'car_ext', folder:'Car', title:'طفاية حريق السياره', min:1, max:3,
     shoot:'كلوز أب على مؤشر الطفاية وتاريخ الإنتاج.',
     checks:[{id:'car_ext_green', q:'مؤشر طفاية العربية في المنطقة الخضراء؟'}] },
 
   /* ---------- ID ---------- */
-  { id:'id_badges', folder:'ID', title:'كارنيهات العاملين', min:1, max:8,
-    shoot:'صورة لكل كارنيه من قدام. وصوّر ظهر الكارنيه كمان لو فيه دورات أو ريجيرز.',
+  { id:'id_badges', folder:'ID', title:'كارنيهات العاملين', min:2, max:2,
+    shoot:'صورتين بس: واحدة لكل الكارنيهات من قدام، وواحدة لكل الكارنيهات من الظهر.',
     checks:[{id:'badges_clear', q:'كل الكارنيهات واضحة ومقروءة؟'}] },
 
   /* ---------- Kit ---------- */
-  { id:'site_ext', folder:'Kit', title:'طفاية الموقع - 3 صور', min:3, max:5,
-    shoot:'1) الطفاية كاملة  2) كلوز أب على الليبل والماركة  3) كلوز أب على العداد وتاريخ الإنتاج.',
+  { id:'site_ext', folder:'Kit', title:'طفاية الموقع - 4 صور', min:4, max:4,
+    shoot:'1- بدن الطفاية  2- مؤشر الطفاية  3- تيلة الامان  4- تاريخ الانتاج',
     rule:'طفاية الموقع لازم تكون BAVARIA. المؤشر لازم يكون في الأخضر. تاريخ الإنتاج مش أقدم من 5 سنين.',
     checks:[
       {id:'site_ext_brand', q:'مكتوب على الطفاية BAVARIA؟'},
@@ -84,10 +79,10 @@ var STEPS = [
     checks:[{id:'firstaid_full', q:'محتويات الإسعافات كاملة؟'}] },
 
   /* ---------- PPE ---------- */
-  { id:'ppe_group', folder:'PPE', title:'صورة مجمعة للعدة', min:1, max:4,
-    shoot:'كل العدة في صورة واحدة: هارنس، حبال، كارابينر، أنكور، إلخ.' },
-  { id:'ppe_tags', folder:'PPE', title:'تاجات المعايرة', min:1, max:40,
-    shoot:'كلوز أب لكل تاج لوحده. لازم INS و EXP و SN يبانوا في الصورة.',
+  { id:'ppe_group', folder:'PPE', title:'صورة مجمعة للعدة', min:2, max:2,
+    shoot:'صورتين لكل العدة: هارنس، حبال، كارابينر، أنكور، إلخ.' },
+  { id:'ppe_tags', folder:'PPE', title:'صور المعايره', min:1, max:40,
+    shoot:'تصوير كل تاريخ معايره لوحدها ولازم التاريخ يبان.',
     rule:'أي تاج مش مقروء = غير واضح، أعيد تصويره. التاج اللي EXP بتاعه قرب يخلص بيتكتب في المراجعة.',
     checks:[
       {id:'tags_ins', q:'كل تاج فيه تاريخ INS ظاهر؟'},
@@ -96,46 +91,48 @@ var STEPS = [
     ] },
 
   /* ---------- Risk ---------- */
-  { id:'toolbox', folder:'Risk', title:'تول بوكس توك', min:1, max:4,
-    shoot:'صورة للورقة، كل الأسماء والرقم القومي والتاريخ مكتوبين.',
-    checks:[
-      {id:'tb_id', q:'الرقم القومي مكتوب لكل اسم؟'},
-      {id:'tb_date', q:'التاريخ مكتوب لكل سطر؟'}
-    ] },
-  { id:'risk_sheets', folder:'Risk', title:'ورق الريسك 1 و2 و3', min:3, max:3,
-    shoot:'صورة لكل ورقة من التلاتة، وكلها متعلم عليها.',
-    checks:[{id:'risk_marked', q:'التلات ورق متعلم عليهم؟'}] },
-  { id:'risk_blank', folder:'Risk', title:'ورقة الريسك الرابعة', min:1, max:2,
-    shoot:'الورقة الرابعة (الأخطار الإضافية). أي خطر في الموقع مش في أول 3 ورقات يتكتب فيها بخط اليد.',
-    rule:'حتى لو فاضية لازم تتصور، عشان تثبت إنها موجودة.' },
-  { id:'f99', folder:'Risk', title:'F99 خطة الطوارئ', min:1, max:3,
+  { id:'toolbox', folder:'Risk', title:'TBT', min:1, max:4,
+    shoot:'مطلوب صورة لل TBT موضح بها الأشخاص بالموقع بكامل مهماتها الشخصية.' },
+  { id:'risk_sheets', folder:'Risk', title:'تقييم المخاطر', min:4, max:4,
+    shoot:'صورة لكل ورقة من الأربع ورقات وكلها متعلم عليها، مع وجود إمضاء المسؤول عن الموقع ومسؤول السلامة.',
+    checks:[{id:'risk_marked', q:'الأربع ورقات متعلم عليهم وفي إمضاء المسؤول ومسؤول السلامة؟'}] },
+  { id:'f99', folder:'Risk', title:'خطة الطوارئ', min:1, max:3,
     shoot:'الورقة كاملة: نقطة التجمع، المسافة لأقرب مستشفى، واسم المنقذ أو "لا يوجد عمل على ارتفاعات".',
     checks:[{id:'f99_full', q:'نقطة التجمع والمسافة للمستشفى مكتوبين؟'}] },
   { id:'driver_eval', folder:'Risk', title:'تقييم السواق', min:1, max:2,
     shoot:'ورقة تقييم السواق متعلمة.' },
   { id:'vehicle_check', folder:'Risk', title:'فحص العربية', min:1, max:2,
     shoot:'ورقة فحص العربية متعلمة.' },
-  { id:'f100', folder:'Risk', title:'F100 شيك ليست الموقع', min:2, max:5,
-    shoot:'كل صفحات F100، وكل بند متعلم (Comply / Not Comply).',
+  { id:'f100', folder:'Risk', title:'Check List', min:4, max:4,
+    shoot:'تصوير 3 ورق التشيك ليست كاملين متعلم عليهم + ورقة ال TBT معاهم.',
     rule:'أي بند Not Comply لازم يكون متشروح في ورق الريسك. جدول المخالفات لو فاضي مش مشكلة لو الشرح في الريسك.',
-    checks:[{id:'f100_explained', q:'أي بند Not Comply متشروح في ورق الريسك؟'}] },
+    checks:[
+      {id:'f100_explained', q:'أي بند Not Comply متشروح في ورق الريسك؟'},
+      {id:'tb_id', q:'الرقم القومي مكتوب لكل اسم في ورقة ال TBT؟'},
+      {id:'tb_date', q:'التاريخ مكتوب لكل سطر في ورقة ال TBT؟'}
+    ] },
 
   /* ---------- Site ---------- */
-  { id:'site_photos', folder:'Site', title:'صور الموقع', min:3, max:25,
-    shoot:'صور للموقع من زوايا مختلفة: المدخل، مكان الشغل، اللوحات الكهربائية، الردم والمخلفات، الحواجز.',
+  { id:'site_photos', folder:'Site', title:'صور الموقع', min:4, max:10,
+    shoot:'صورة بانوراما من خارج الموقع باين فيها الموقع بالكامل، وتصوير 4 زوايا مختلفة من داخل الموقع.',
     rule:'أي خطر ظاهر في الصور لازم يكون متسجل في ورق الريسك. لو مش في أول 3 ورقات، يتكتب بخط اليد في الرابعة.',
     checks:[{id:'site_hazards', q:'أي خطر ظاهر في الصور متسجل في الريسك؟'}] },
 
   /* ---------- Work ---------- */
   { id:'wah', folder:'Work', title:'شغل على ارتفاعات', min:1, max:25,
     shoot:'نقطتين تأمين، الدابل لانيارد أعلى من الفني، حبل النص مربوط، خوذة بدقن، جوانتي، وفرملة حبل لو Palm tree.',
+    nowork:['لا يوجد عمل على ارتفاعات'],
     checks:[
       {id:'wah_lanyard', q:'الدابل لانيارد أعلى من الفني؟'},
       {id:'wah_ppe', q:'الخوذة بدقن والجوانتي موجودين؟'}
     ] },
   { id:'lifting', folder:'Work', title:'الرفع اليدوي', min:1, max:25,
     shoot:'حبلين، الرفع والسيفتي منفصلين، سلينجة وفرملة، والناس بتشد الحبال بخوذة وجوانتي.',
-    checks:[{id:'lift_two', q:'الرفع والسيفتي على حبلين منفصلين؟'}] }
+    nowork:['لا يوجد عمل بالرفع اليدوي'],
+    checks:[{id:'lift_two', q:'الرفع والسيفتي على حبلين منفصلين؟'}] },
+  { id:'welding', folder:'Work', title:'العمل باللحامات أو الصاروخ', min:6, max:12,
+    shoot:'مطلوب تصوير المهمات الشخصية: المريلة، الجوانتي، وش اللحام، وتصوير ماكينة اللحام.',
+    nowork:['لا يوجد عمل باللحامات', 'لا يوجد عمل بالصاروخ'] }
 ];
 
 /* ---------------- state ---------------- */
@@ -145,6 +142,7 @@ var state = {
   meta: { siteName:'', siteCode:'', type:'RT', section:'Civil', date:'', engineer:'', team:'', officer:'', driver:'', plate:'' },
   checks: {},
   notes: {},
+  skip: {},         // {stepId:[{label, ts}]} بنود "لا يوجد عمل"
   globalNote: '',
   shots: [],        // {id, stepId, name, folder, blob, ts, size, type}
   preview: null,     // {url, ts, stepId}
@@ -248,7 +246,7 @@ function idbClear(store) {
 
 async function persistKV() {
   if (!db) return;
-  await idbPut('kv', { meta: state.meta, checks: state.checks, notes: state.notes, globalNote: state.globalNote }, 'state');
+  await idbPut('kv', { meta: state.meta, checks: state.checks, notes: state.notes, skip: state.skip, globalNote: state.globalNote }, 'state');
 }
 
 /* ---------------- helpers ---------------- */
@@ -265,8 +263,9 @@ function shotsFor(id) {
   return state.shots.filter(function (s) { return s.stepId === id; });
 }
 function countFor(id) { return shotsFor(id).length; }
-function stepDone(st) { return countFor(st.id) >= st.min; }
-function missingSteps() { return STEPS.filter(function (st) { return countFor(st.id) < st.min; }); }
+function skipFor(id) { return state.skip[id] || []; }
+function stepDone(st) { return countFor(st.id) >= st.min || skipFor(st.id).length > 0; }
+function missingSteps() { return STEPS.filter(function (st) { return !stepDone(st); }); }
 function doneSteps() { return STEPS.filter(stepDone).length; }
 function todayISO() {
   var d = new Date();
@@ -454,11 +453,14 @@ function viewSteps() {
     html += '<div class="folder-head"><h2>' + f + '</h2><span class="fc">' + c + ' صورة</span></div>';
     steps.forEach(function (st) {
       var n = countFor(st.id);
-      var cls = n >= st.min ? 'done' : (n > 0 ? 'partial missing' : 'missing');
+      var sk = skipFor(st.id);
+      var cls = (n >= st.min || sk.length) ? 'done' : (n > 0 ? 'partial missing' : 'missing');
+      var hint = sk.length ? sk.map(function (k) { return k.label; }).join(' · ')
+        : (n >= st.min ? 'خلصت' : (n ? 'ناقص ' + (st.min - n) : 'لسه مبدأناش'));
       html += '<button type="button" class="step ' + cls + '" data-act="open-step" data-step="' + st.id + '">' +
-        '<span class="badge">' + n + '/' + st.min + '</span>' +
+        '<span class="badge">' + (sk.length ? 'لا يوجد عمل' : n + '/' + st.min) + '</span>' +
         '<span class="st-main"><span class="st-title">' + esc(st.title) + '</span>' +
-        '<span class="st-hint">' + (n >= st.min ? 'خلصت' : (n ? 'ناقص ' + (st.min - n) : 'لسه مبدأناش')) + '</span></span>' +
+        '<span class="st-hint">' + esc(hint) + '</span></span>' +
         '</button>';
     });
   });
@@ -472,14 +474,30 @@ function viewStep() {
   var shots = shotsFor(st.id);
   var n = shots.length;
   var ck = state.checks[st.id] || {};
+  var skipped = skipFor(st.id);
   var html = '';
   html += '<button type="button" class="btn ghost" data-nav="steps" style="min-height:44px;margin-bottom:10px">→ كل الخطوات</button>';
   html += '<p class="pill">' + st.folder + '</p> ' +
-          '<span class="pill ' + (n >= st.min ? '' : 'req') + '">' + (n >= st.min ? 'مكتمل' : 'مطلوب ' + st.min) + '</span>';
+          '<span class="pill ' + ((n >= st.min || skipped.length) ? '' : 'req') + '">' +
+          (skipped.length ? 'لا يوجد عمل' : (n >= st.min ? 'مكتمل' : 'مطلوب ' + st.min)) + '</span>';
   html += '<h1>' + esc(st.title) + '</h1>';
   html += '<div class="card"><b>صوّر إيه بالظبط</b><p>' + esc(st.shoot) + '</p>' +
           '<p class="sub">المطلوب: ' + st.min + (st.max > st.min ? ' إلى ' + st.max : '') + ' صورة</p></div>';
   if (st.rule) html += '<div class="rule"><b>القاعدة</b>' + esc(st.rule) + '</div>';
+
+  if (st.nowork && st.nowork.length) {
+    html += '<div class="card"><b>بند</b><p class="sub">لو الحالة دي مش موجودة في الموقع، دوس عليها ومش هتحتاج تصور الخطوة دي. البند بيتسجل في التقرير باسم مسؤول السلامة ووقت الإعلان.</p>';
+    st.nowork.forEach(function (label) {
+      var on = skipped.some(function (k) { return k.label === label; });
+      html += '<div class="btn-row"><button type="button" class="btn ' + (on ? '' : 'secondary') + '" data-act="nowork" data-step="' + st.id + '" data-label="' + esc(label) + '">' +
+        (on ? '✓ ' : '') + esc(label) + '</button></div>';
+    });
+    if (skipped.length) {
+      html += '<p class="sub">متسجل: ' + esc(skipped.map(function (k) { return k.label; }).join(' · ')) +
+        ' · ' + Helpers.stampText(skipped[0].ts) + '</p>';
+    }
+    html += '</div>';
+  }
 
   var unclear = shots.filter(function (s) { return s.warn; });
   if (unclear.length) {
@@ -642,6 +660,18 @@ function bindEvents() {
     else if (act === 'open-step') { state.stepId = stepId; state.screen = 'step'; render(); }
     else if (act === 'capture') { startCapture(stepId); }
     else if (act === 'del-shot') { delShot(t.getAttribute('data-id')); }
+    else if (act === 'nowork') {
+      var nwSid = t.getAttribute('data-step');
+      var nwLabel = t.getAttribute('data-label');
+      var cur = skipFor(nwSid).slice();
+      var at = -1;
+      for (var qi = 0; qi < cur.length; qi++) if (cur[qi].label === nwLabel) at = qi;
+      if (at >= 0) cur.splice(at, 1);
+      else cur.push({ label: nwLabel, ts: Date.now() });
+      if (cur.length) state.skip[nwSid] = cur; else delete state.skip[nwSid];
+      persistKV();
+      render();
+    }
     else if (act === 'build') { doBuild(); }
     else if (act === 'share') { doShare(); }
     else if (act === 'download') { doDownload(); }
@@ -848,7 +878,7 @@ async function doReset() {
   if (doReset._armed) {
     state.shots.forEach(function (s) { if (s.url) URL.revokeObjectURL(s.url); });
     state.shots = [];
-    state.checks = {}; state.notes = {}; state.globalNote = '';
+    state.checks = {}; state.notes = {}; state.skip = {}; state.globalNote = '';
     state.preview = null; state.reject = null;
     state.meta = { siteName:'', siteCode:'', type:'RT', section:'Civil', date:todayISO(), engineer:'', team:'', officer:'', driver:'', plate:'' };
     exportState = { busy:false, blob:null, name:'', err:'' };
@@ -993,7 +1023,7 @@ function buildIndexText() {
       var st = stepById(s.stepId);
       if (!seenStep[s.stepId]) { seenStep[s.stepId] = true; idx = 0; }
       idx++;
-      L.push('  ' + s.name + '  |  ' + (st ? st.title : s.stepId) + '  |  ' + Helpers.stampText(s.ts) + '  |  ' + fmtSize(s.size) +
+      L.push('  ' + s.name + '  |  ' + (st ? st.title : 'خطوة قديمة') + '  |  ' + Helpers.stampText(s.ts) + '  |  ' + fmtSize(s.size) +
         (s.warn ? '  |  مش واضحة' : '') + (s.sha ? '  |  sha256 ' + s.sha : ''));
     });
   });
@@ -1003,8 +1033,15 @@ function buildIndexText() {
   L.push('--------');
   var any = false;
   STEPS.forEach(function (st) {
+    skipFor(st.id).forEach(function (k) {
+      any = true;
+      L.push('[لا يوجد عمل] ' + st.folder + ' - ' + st.title + ': ' + k.label +
+        '  |  ' + (state.meta.officer || '-') + '  |  ' + Helpers.stampText(k.ts));
+    });
+  });
+  STEPS.forEach(function (st) {
     var n = countFor(st.id);
-    if (n < st.min) {
+    if (n < st.min && !skipFor(st.id).length) {
       any = true;
       L.push('[ناقص] ' + st.folder + ' - ' + st.title + ' (' + n + '/' + st.min + ')');
     }
@@ -1230,10 +1267,13 @@ async function boot() {
       if (!state.meta.section) state.meta.section = 'Civil';
       if (kv.checks) state.checks = kv.checks;
       if (kv.notes) state.notes = kv.notes;
+      if (kv.skip) state.skip = kv.skip;
       if (kv.globalNote) state.globalNote = kv.globalNote;
     }
     var shots = await idbGetAll('shots');
     state.shots = (shots || []).filter(function (s) { return s && s.blob; });
+    var REMAP = { car_license:'car_licenses', driver_license:'car_licenses', risk_blank:'risk_sheets' };
+    state.shots.forEach(function (s) { if (REMAP[s.stepId]) s.stepId = REMAP[s.stepId]; });
     state.shots.sort(function (a, b) { return a.ts - b.ts; });
   }
   if (!state.meta.date) state.meta.date = todayISO();
