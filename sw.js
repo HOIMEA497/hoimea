@@ -1,4 +1,4 @@
-var CACHE = 'hoi-safety-v4';
+var CACHE = 'hoi-safety-v5';
 var ASSETS = [
   './',
   './index.html',
@@ -34,6 +34,24 @@ self.addEventListener('activate', function (e) {
 
 self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET') return;
+  var url = new URL(e.request.url);
+  // server calls (data + packages) always go to the network; the app keeps its
+  // own offline copy in IndexedDB
+  if (url.origin !== self.location.origin) return;
+
+  // the admin page is network first, so a republished admin.html shows up
+  // immediately even on a phone that has an old copy cached
+  if (/\/admin\.html$/.test(url.pathname)) {
+    e.respondWith(
+      fetch(e.request).then(function (resp) {
+        var copy = resp.clone();
+        caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
+        return resp;
+      }).catch(function () { return caches.match(e.request); })
+    );
+    return;
+  }
+
   e.respondWith(
     caches.match(e.request).then(function (hit) {
       if (hit) return hit;

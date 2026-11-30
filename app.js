@@ -10,12 +10,23 @@ var FOLDERS = ['Car', 'ID', 'Kit', 'PPE', 'Risk', 'Site', 'Work'];
 var CONFIG = {
   dataUrl: 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task',        // مثال: https://xxxx.supabase.co/functions/v1/hoimea
   uploadUrl: 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task',      // نفس العنوان (بيتبعت عليه الباكدج)
+  appUrl: 'https://hoimea497.github.io/hoimea/',         // عنوان الاستضافة (بيتحط وقت البناء)
   seedCode: '1957'    // الكود المحلي وقت ما مفيش سيرفر
 };
 try {
   var _cfg = JSON.parse(localStorage.getItem('hoi.config') || 'null');
   if (_cfg) for (var _k in _cfg) CONFIG[_k] = _cfg[_k];
 } catch (e) {}
+
+// the APK falls back to its own bundled copy when the hosted app cannot load;
+// that copy has a different storage area, so warn before anyone works in it
+function showLocalCopyNotice() {
+  if (!/[?&]local=1/.test(location.search)) return;
+  var d = document.createElement('div');
+  d.className = 'local-copy';
+  d.textContent = 'نسخة محلية مؤقتة: النت مش شغال، والكود والبيانات والباكدجات مش هتتحفظ هنا. وصّل النت واقفل التطبيق وافتحه تاني قبل ما تبدأ.';
+  document.body.appendChild(d);
+}
 
 
 var STEPS = [
@@ -1176,6 +1187,7 @@ window.__appBack = function () {
 
 /* ---------------- boot ---------------- */
 async function boot() {
+  showLocalCopyNotice();
   var ok = await openDB();
   if (ok) {
     state.storage = 'indexeddb';
