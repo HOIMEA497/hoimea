@@ -1,48 +1,127 @@
 'use strict';
 /* ============================================================
    xlsx.js - بناء ملف Excel (xlsx) للتقرير مع الصور
+   التقرير على شكل فورم: هيدر أزرق، جدول بيانات، ملخص الملاحظات،
+   وبعدها صور كل خطوة بالترتيب مع وقت التصوير.
    ============================================================ */
 
 var XLSXBuilder = (function () {
+
+  var EMU = 360000;            /* 1 سم = 360000 */
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
     });
   }
-  function colName(n) { // 1 -> A
+  function colName(n) {
     var s = '';
     while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
     return s;
   }
 
-  /* شيت واحد: صفوف نصية + صور مثبتة في عمود */
-  function build(rows, images) {
-    // rows: [{cells:[..], style:0|1|2, height:null|number, imageIndex:null|n}]
+  var FONTS = [
+    '<font><sz val="10"/><color rgb="FF1F2933"/><name val="Calibri"/></font>',
+    '<font><b/><i/><sz val="18"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>',
+    '<font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>',
+    '<font><b/><sz val="10"/><color rgb="FF1F2933"/><name val="Calibri"/></font>',
+    '<font><sz val="10"/><color rgb="FF1F2933"/><name val="Calibri"/></font>',
+    '<font><b/><sz val="11"/><color rgb="FF0B3A66"/><name val="Calibri"/></font>',
+    '<font><sz val="9"/><color rgb="FF5B6B7B"/><name val="Calibri"/></font>',
+    '<font><sz val="10"/><color rgb="FF1F2933"/><name val="Calibri"/></font>',
+    '<font><i/><sz val="8"/><color rgb="FF5B6B7B"/><name val="Calibri"/></font>',
+    '<font><sz val="10"/><color rgb="FF5B6B7B"/><name val="Calibri"/></font>'
+  ];
+  var FILLS = [
+    '<fill><patternFill patternType="none"/></fill>',
+    '<fill><patternFill patternType="gray125"/></fill>',
+    '<fill><patternFill patternType="solid"><fgColor rgb="FF0B3A66"/><bgColor indexed="64"/></patternFill></fill>',
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFF2F4F7"/><bgColor indexed="64"/></patternFill></fill>',
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFE8F0F8"/><bgColor indexed="64"/></patternFill></fill>',
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFFFF2A8"/><bgColor indexed="64"/></patternFill></fill>'
+  ];
+  var BORDERS = [
+    '<border/>',
+    '<border><left style="thin"><color rgb="FFB7C2CC"/></left><right style="thin"><color rgb="FFB7C2CC"/></right>' +
+    '<top style="thin"><color rgb="FFB7C2CC"/></top><bottom style="thin"><color rgb="FFB7C2CC"/></bottom></border>'
+  ];
+  /* [font, fill, border, align] */
+  var XFS = [
+    [0, 0, 0, 'left'],     /* 0 عادي */
+    [1, 2, 0, 'center'],   /* 1 بار العنوان */
+    [2, 2, 0, 'center'],   /* 2 بار القسم */
+    [3, 3, 1, 'right'],    /* 3 ليبل */
+    [4, 0, 1, 'right'],    /* 4 قيمة */
+    [5, 4, 1, 'right'],    /* 5 عنوان خطوة */
+    [6, 0, 1, 'center'],   /* 6 كابشن صورة */
+    [7, 5, 1, 'right'],    /* 7 ملاحظة (أصفر) */
+    [8, 0, 0, 'right'],    /* 8 فوتير */
+    [9, 0, 0, 'center']    /* 9 سطر تحت العنوان */
+  ];
+
+  function stylesXml() {
+    var fonts = '<fonts count="' + FONTS.length + '">' + FONTS.join('') + '</fonts>';
+    var fills = '<fills count="' + FILLS.length + '">' + FILLS.join('') + '</fills>';
+    var borders = '<borders count="' + BORDERS.length + '">' + BORDERS.join('') + '</borders>';
+    var xfs = XFS.map(function (x) {
+      return '<xf numFmtId="0" fontId="' + x[0] + '" fillId="' + x[1] + '" borderId="' + x[2] + '" xfId="0"' +
+        ' applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' +
+        '<alignment horizontal="' + x[3] + '" vertical="center" wrapText="1" readingOrder="2"/></xf>';
+    }).join('');
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      fonts + fills + borders +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="' + XFS.length + '">' + xfs + '</cellXfs></styleSheet>';
+  }
+
+  /* opts: { cols:[widths], rows:[{h, cells:[{v,s,span}]}], images:[{col,row,cx,cy,blob}], tab } */
+  function build(opts) {
+    var rows = opts.rows || [];
+    var images = opts.images || [];
+    var ncol = (opts.cols || []).length || 6;
+    var merges = [];
     var sheetRows = [];
+
     rows.forEach(function (r, i) {
       var rn = i + 1;
       var attrs = ' r="' + rn + '"';
-      if (r.height) attrs += ' ht="' + r.height + '" customHeight="1"';
+      if (r.h) attrs += ' ht="' + r.h + '" customHeight="1"';
       var cells = '';
-      (r.cells || []).forEach(function (v, ci) {
-        if (v === null || v === undefined || v === '') return;
-        var ref = colName(ci + 1) + rn;
-        var st = r.style ? ' s="' + r.style + '"' : '';
-        cells += '<c r="' + ref + '" t="inlineStr"' + st + '><is><t xml:space="preserve">' + esc(v) + '</t></is></c>';
+      var ci = 0;
+      (r.cells || []).forEach(function (cell) {
+        if (cell === null || cell === undefined) { ci++; return; }
+        var obj = (typeof cell === 'object') ? cell : { v: cell };
+        var span = obj.span && obj.span > 1 ? obj.span : 1;
+        var st = obj.s ? ' s="' + obj.s + '"' : '';
+        var val = obj.v;
+        if (val !== null && val !== undefined && val !== '') {
+          cells += '<c r="' + colName(ci + 1) + rn + '" t="inlineStr"' + st + '>' +
+            '<is><t xml:space="preserve">' + esc(val) + '</t></is></c>';
+        } else if (st) {
+          cells += '<c r="' + colName(ci + 1) + rn + '"' + st + '/>';
+        }
+        if (span > 1) {
+          for (var k = 1; k < span; k++) {
+            if (ci + k < ncol) {
+              cells += '<c r="' + colName(ci + k + 1) + rn + '"' + (st || '') + '/>';
+            }
+          }
+          merges.push(colName(ci + 1) + rn + ':' + colName(Math.min(ci + span, ncol)) + rn);
+        }
+        ci += span;
       });
       sheetRows.push('<row' + attrs + '>' + cells + '</row>');
     });
 
-    var drawing = '';
-    var drawingRels = '';
-    var media = [];
-    if (images && images.length) {
+    var drawing = '', drawingRels = '', media = [];
+    if (images.length) {
       var anchors = '';
       images.forEach(function (im, i) {
         var id = i + 1;
         anchors += '<xdr:oneCellAnchor>' +
-          '<xdr:from><xdr:col>' + im.col + '</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>' + im.row + '</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>' +
+          '<xdr:from><xdr:col>' + im.col + '</xdr:col><xdr:colOff>' + (im.colOff || 0) + '</xdr:colOff>' +
+          '<xdr:row>' + im.row + '</xdr:row><xdr:rowOff>' + (im.rowOff || 0) + '</xdr:rowOff></xdr:from>' +
           '<xdr:ext cx="' + im.cx + '" cy="' + im.cy + '"/>' +
           '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="' + (id + 1) + '" name="img' + id + '"/>' +
           '<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>' +
@@ -59,6 +138,20 @@ var XLSXBuilder = (function () {
       drawingRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + drawingRels + '</Relationships>';
     }
+
+    var colsXml = (opts.cols || []).map(function (w, i) {
+      return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>';
+    }).join('');
+
+    var breaks = opts.breaks || [];
+    var breaksXml = breaks.length
+      ? '<rowBreaks count="' + breaks.length + '" manualBreakCount="' + breaks.length + '">' +
+        breaks.map(function (b) { return '<brk id="' + b + '" max="16383" man="1"/>'; }).join('') + '</rowBreaks>'
+      : '';
+
+    var mergeXml = merges.length
+      ? '<mergeCells count="' + merges.length + '">' + merges.map(function (m) { return '<mergeCell ref="' + m + '"/>'; }).join('') + '</mergeCells>'
+      : '';
 
     var parts = [];
 
@@ -83,7 +176,7 @@ var XLSXBuilder = (function () {
     parts.push({ name: 'xl/workbook.xml', text:
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-      '<sheets><sheet name="التقرير" sheetId="1" r:id="rId1"/></sheets></workbook>' });
+      '<sheets><sheet name="' + esc(opts.tab || 'التقرير') + '" sheetId="1" r:id="rId1"/></sheets></workbook>' });
 
     parts.push({ name: 'xl/_rels/workbook.xml.rels', text:
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -92,33 +185,21 @@ var XLSXBuilder = (function () {
       '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
       '</Relationships>' });
 
-    parts.push({ name: 'xl/styles.xml', text:
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-      '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-      '<fonts count="3">' +
-      '<font><sz val="11"/><name val="Calibri"/></font>' +
-      '<font><b/><sz val="14"/><name val="Calibri"/></font>' +
-      '<font><b/><sz val="11"/><name val="Calibri"/></font>' +
-      '</fonts>' +
-      '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
-      '<fill><patternFill patternType="solid"><fgColor rgb="FFE8F1EC"/><bgColor indexed="64"/></patternFill></fill></fills>' +
-      '<borders count="2"><border/><border><left style="thin"><color rgb="FFC9D5CE"/></left><right style="thin"><color rgb="FFC9D5CE"/></right><top style="thin"><color rgb="FFC9D5CE"/></top><bottom style="thin"><color rgb="FFC9D5CE"/></bottom></border></borders>' +
-      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-      '<cellXfs count="3">' +
-      '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
-      '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
-      '<xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
-      '</cellXfs></styleSheet>' });
+    parts.push({ name: 'xl/styles.xml', text: stylesXml() });
 
     parts.push({ name: 'xl/worksheets/sheet1.xml', text:
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
       '<sheetViews><sheetView rightToLeft="1" tabSelected="1" workbookViewId="0"/></sheetViews>' +
       '<sheetFormatPr defaultRowHeight="18"/>' +
-      '<cols><col min="1" max="1" width="30" customWidth="1"/><col min="2" max="2" width="34" customWidth="1"/>' +
-      '<col min="3" max="3" width="12" customWidth="1"/><col min="4" max="4" width="16" customWidth="1"/>' +
-      '<col min="5" max="5" width="22" customWidth="1"/></cols>' +
+      '<cols>' + colsXml + '</cols>' +
       '<sheetData>' + sheetRows.join('') + '</sheetData>' +
+      mergeXml +
+      breaksXml +
+      '<printOptions horizontalCentered="1"/>' +
+      '<pageMargins left="0.3" right="0.3" top="0.35" bottom="0.35" header="0.2" footer="0.2"/>' +
+      '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>' +
       (drawing ? '<drawing r:id="rId1"/>' : '') +
       '</worksheet>' });
 
@@ -140,7 +221,7 @@ var XLSXBuilder = (function () {
     return buildZip(entries);
   }
 
-  /* صورة مصغرة من blob */
+  /* صورة مصغرة من blob: بترجع الحجم الأصلي كمان عشان نحسب مقاس العرض في الشيت */
   async function thumb(blob, maxW) {
     var bmp = await createImageBitmap(blob);
     var scale = Math.min(1, maxW / bmp.width);
@@ -148,110 +229,214 @@ var XLSXBuilder = (function () {
     var c = document.createElement('canvas');
     c.width = w; c.height = h;
     c.getContext('2d').drawImage(bmp, 0, 0, w, h);
-    var out = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', 0.7); });
+    var out = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', 0.72); });
+    var size = { w: bmp.width, h: bmp.height };
     if (bmp.close) bmp.close();
+    out.w = size.w; out.h = size.h;
     return out;
   }
 
-  return { build: build, thumb: thumb };
+  return { build: build, thumb: thumb, EMU: EMU };
 })();
 
 /* ============================================================
    تقرير Excel للتطبيق
    ============================================================ */
 async function buildReportXlsx() {
-  var rows = [];
-  var images = [];
+  var NCOL = 6;
+  var COLS = [19, 19, 19, 19, 19, 19];
+  var PAGE_PT = 545;                 /* ارتفاع الصفحة المتاح تقريباً (A4 أفقي) */
+  var MAXW_CM = 6.2, MAXH_CM = 6.0;
+  var PER_ROW = 3;
+  var SPAN = NCOL / PER_ROW;
 
-  function add(cells, style, height) { rows.push({ cells: cells, style: style || 0, height: height || null }); }
+  var rows = [];                     /* {h, cells} */
+  var images = [];                   /* {col, row, colOff, cx, cy, blob} */
+  var breaks = [];
+  var usedPt = 0;
 
-  add(['تقرير باكدج السلامة'], 1);
-  add([pkgFolderName()]);
-  add([]);
-  add(['بيانات الموقع'], 2);
-  reportData().forEach(function (r) { add([r[0], r[1]]); });
-  add([]);
+  function pushRow(h, cells) {
+    var hh = h || 18;
+    if (usedPt + hh > PAGE_PT && usedPt > 0) {   /* فاصل صفحة بدل ما الصف يتقطع */
+      breaks.push(rows.length);
+      usedPt = 0;
+    }
+    rows.push({ h: h || null, cells: cells });
+    usedPt += hh;
+    return rows.length - 1;
+  }
+  function bar(text) { return pushRow(24, [{ v: text, s: 2, span: NCOL }]); }
+  function line(text, style) { return pushRow(22, [{ v: text, s: style || 4, span: NCOL }]); }
 
-  add(['حالة الخطوات'], 2);
-  add(['الفولدر', 'الخطوة', 'المطلوب', 'المتصور', 'الحالة'], 2);
+  /* ---- العنوان وبيانات الموقع (صفحة أولى) ---- */
+  pushRow(38, [{ v: 'HOI Report', s: 1, span: NCOL }]);
+  pushRow(20, [{ v: pkgFolderName(), s: 9, span: NCOL }]);
+  pushRow(6, []);
+
+  var m = state.meta;
+  function pair(l1, v1, l2, v2) {
+    return pushRow(26, [
+      { v: l1, s: 3 }, { v: v1 || '-', s: 4, span: 2 },
+      { v: l2, s: 3 }, { v: v2 || '-', s: 4, span: 2 }
+    ]);
+  }
+  pair('مسؤول السلامة', m.officer, 'تاريخ الزيارة', fmtDate(m.date || todayISO()));
+  pair('رقم الموقع', m.siteName, 'القسم', m.section);
+  pair('المحافظة', m.gov, 'النشاط', m.activity);
+  pair('نوع الموقع', m.type, 'اسم المهندس', m.engineer);
+  pushRow(26, [{ v: 'الفريق الموجود بالموقع', s: 3 }, { v: m.team || '-', s: 4, span: NCOL - 1 }]);
+  pair('السواق', m.driver, 'رقم اللوحة', m.plate);
+  pushRow(26, [{ v: 'ملاحظة عامة', s: 3 }, { v: (state.globalNote || '').trim() || '-', s: 4, span: NCOL - 1 }]);
+  pushRow(6, []);
+
+  /* ---- ملخص الملاحظات ---- */
+  bar('ملخص الملاحظات');
+  var anySummary = false;
   STEPS.forEach(function (st) {
     var n = countFor(st.id);
     var sk = skipFor(st.id);
-    var status = sk.length ? ('لا يوجد عمل: ' + sk.map(function (k) { return k.label; }).join(' + '))
-      : (n < st.min ? 'ناقص' : 'تمام');
-    add([st.folder, st.title, String(st.min), String(n), status]);
+    if (sk.length) {
+      anySummary = true;
+      sk.forEach(function (k) {
+        line('لا يوجد عمل · ' + st.title + ' (' + st.folder + '): ' + k.label +
+          '  —  ' + (state.meta.officer || '-') + '  ' + Helpers.stampText(k.ts), 7);
+      });
+    } else if (n < st.min) {
+      anySummary = true;
+      line('ناقص · ' + st.title + ' (' + st.folder + '): ' + n + ' من ' + st.min + ' صورة', 4);
+    }
   });
-  add([]);
-
-  var checks = [];
   STEPS.forEach(function (st) {
     var ck = state.checks[st.id] || {};
     (st.checks || []).forEach(function (c) {
-      var v = ck[c.id];
-      checks.push([st.folder + ' - ' + st.title, c.q, v === true ? 'تمام' : (v === false ? 'مشكلة' : 'متأكدش')]);
+      if (ck[c.id] === false) {
+        anySummary = true;
+        line('مشكلة · ' + st.title + ': ' + c.q, 7);
+      }
     });
   });
-  if (checks.length) {
-    add(['التأكيدات'], 2);
-    add(['الخطوة', 'السؤال', 'النتيجة'], 2);
-    checks.forEach(function (c) { add(c); });
-    add([]);
-  }
-
-  var notes = [];
   STEPS.forEach(function (st) {
-    if (state.notes[st.id] && state.notes[st.id].trim()) notes.push([st.folder + ' - ' + st.title, state.notes[st.id].trim()]);
+    if (state.notes[st.id] && state.notes[st.id].trim()) {
+      anySummary = true;
+      line('ملاحظة · ' + st.title + ': ' + state.notes[st.id].trim(), 7);
+    }
   });
-  if (state.globalNote && state.globalNote.trim()) notes.push(['ملاحظة عامة', state.globalNote.trim()]);
-  add(['الملاحظات'], 2);
-  if (!notes.length) add(['لا يوجد']);
-  else notes.forEach(function (n) { add(n); });
-  add([]);
+  if (!anySummary) line('كل الخطوات المطلوبة كاملة وكل التأكيدات تمام.', 4);
+  pushRow(6, []);
 
-  add(['الصور'], 2);
-  add(['الفولدر', 'الملف', 'وقت التصوير', '', 'الخطوة'], 2);
+  /* ---- بلوك لكل خطوة: عنوان + صور + كابشن + ملاحظة، وبيفضل مع بعضه في صفحة واحدة ---- */
+  for (var fi = 0; fi < FOLDERS.length; fi++) {
+    var folder = FOLDERS[fi];
+    var fsteps = STEPS.filter(function (s) { return s.folder === folder; });
+    if (!fsteps.length) continue;
+    var folderShots = state.shots.filter(function (s) { return s.folder === folder; });
+    var barPending = true;           /* بار الفولدر بينزل مع أول بلوك خطوة، ما ينزلش لوحده في آخر صفحة */
 
-  var ordered = [];
-  FOLDERS.forEach(function (f) {
-    state.shots.filter(function (s) { return s.folder === f; })
-      .sort(function (a, b) { return a.ts - b.ts; })
-      .forEach(function (s) { ordered.push(s); });
-  });
+    for (var si = 0; si < fsteps.length; si++) {
+      var st = fsteps[si];
+      var n = countFor(st.id);
+      var sk = skipFor(st.id);
+      var status = sk.length
+        ? ('لا يوجد عمل: ' + sk.map(function (k) { return k.label; }).join(' + '))
+        : ('المطلوب ' + st.min + ' · المتصور ' + n + (n < st.min ? ' · ناقص' : ' · تمام'));
+      var shots = shotsFor(st.id).slice().sort(function (a, b) { return a.ts - b.ts; });
+      var note = (state.notes[st.id] || '').trim();
 
-  for (var i = 0; i < ordered.length; i++) {
-    var s = ordered[i];
-    var st = stepById(s.stepId);
-    rows.push({ cells: [s.folder, s.name, Helpers.stampText(s.ts), '', st ? st.title : ''], style: 0, height: 105 });
-    var rowIndex = rows.length - 1;
-    try {
-      var t = await XLSXBuilder.thumb(s.stamp || s.blob, 320);
-      images.push({ row: rowIndex, col: 3, cx: 1000000, cy: 750000, blob: t });
-    } catch (e) {}
+      /* نجمع بلوك الخطوة الأول عشان نعرف ارتفاعه */
+      var block = [];                /* {h, cells} */
+      var blockImgs = [];            /* {col, relRow, colOff, cx, cy, blob} */
+      block.push({ h: 24, cells: [{ v: st.title + '   ·   ' + status, s: 5, span: NCOL }] });
+
+      if (!shots.length) {
+        block.push({ h: 22, cells: [{ v: sk.length ? 'لا يوجد صور · الحالة متسجلة كإقرار في التقرير' : 'لا يوجد صور', s: 6, span: NCOL }] });
+      }
+
+      for (var p = 0; p < shots.length; p += PER_ROW) {
+        var group = shots.slice(p, p + PER_ROW);
+        /* عرض خانة كل صورة بيتوزع على عرض الصفحة: صورة واحدة في النص، اتنين نصين، تلاتة تلتات.
+           لو الخطوة فيها اكتر من صف صور، بنسيب خانة تابتة (تلت الصفحة) عشان الصفوف تبقى متراصة. */
+        var singleGroup = shots.length <= PER_ROW;
+        var SLOT = group.length === 1 ? (singleGroup ? NCOL : 2)
+          : (group.length === 2 ? (singleGroup ? 3 : 2) : 2);
+        var maxH = 0, anchors = [];
+        for (var g = 0; g < group.length; g++) {
+          var sh = group[g];
+          var t = null;
+          try { t = await XLSXBuilder.thumb(sh.stamp || sh.blob, 640); } catch (e) { t = null; }
+          if (!t) continue;
+          var ratio = t.h / t.w;
+          var spanCm = 0;
+          for (var c2 = 0; c2 < SLOT; c2++) spanCm += COLS[g * SLOT + c2] * 0.18;
+          var wcm = Math.min(MAXW_CM, spanCm - 0.3), hcm = wcm * ratio;
+          if (hcm > MAXH_CM) { hcm = MAXH_CM; wcm = hcm / ratio; }
+          if (hcm > maxH) maxH = hcm;
+          anchors.push({
+            col: g * SLOT,
+            colOff: Math.round(((spanCm - wcm) / 2) * XLSXBuilder.EMU),
+            cx: Math.round(wcm * XLSXBuilder.EMU),
+            cy: Math.round(hcm * XLSXBuilder.EMU),
+            blob: t
+          });
+        }
+        var ph = Math.max(70, Math.round(maxH * 28.35) + 12);
+        var relRow = block.length;
+        var phCells = [];
+        var slotCount = Math.floor(NCOL / SLOT);
+        for (var g3 = 0; g3 < slotCount; g3++) phCells.push({ s: (g3 < group.length ? 4 : 0), span: SLOT });
+        block.push({ h: ph, cells: phCells });
+        anchors.forEach(function (a) { a.relRow = relRow; blockImgs.push(a); });
+        var caps = [];
+        for (var g2 = 0; g2 < group.length; g2++) {
+          caps.push({ v: group[g2].name + '\n' + Helpers.stampText(group[g2].ts), s: 6, span: SLOT });
+        }
+        block.push({ h: 30, cells: caps });
+      }
+
+      if (note) block.push({ h: 22, cells: [{ v: 'ملاحظة: ' + note, s: 7, span: NCOL }] });
+
+      var blockPt = block.reduce(function (a, r) { return a + (r.h || 18); }, 0);
+      var needPt = blockPt + (barPending ? 24 : 0);
+      if (usedPt + needPt > PAGE_PT && usedPt > 0) {
+        breaks.push(rows.length);
+        usedPt = 0;
+      }
+      if (barPending) {
+        rows.push({ h: 24, cells: [{ v: folder + '  ·  ' + folderShots.length + ' صورة', s: 2, span: NCOL }] });
+        usedPt += 24;
+        barPending = false;
+      }
+      var base = rows.length;
+      block.forEach(function (r) { rows.push(r); usedPt += (r.h || 18); });
+      blockImgs.forEach(function (a) {
+        images.push({ col: a.col, row: base + a.relRow, colOff: a.colOff, cx: a.cx, cy: a.cy, blob: a.blob });
+      });
+    }
   }
 
-  add([]);
-  add(['الصور الأصلية محفوظة زي ما الكاميرا طلعتها في فولدر _Original، وبصمة sha256 لكل صورة في INDEX.txt.'], 0, 34);
+  pushRow(8, []);
+  pushRow(34, [{ v: 'الصور الأصلية محفوظة زي ما الكاميرا طلعتها من غير أي تعديل ولا قص ولا ضغط في فولدر _Original، ' +
+    'وكل صورة في الفولدرات عليها ختم التاريخ والساعة بس. بصمة sha256 لكل صورة في INDEX.txt.', s: 8, span: NCOL }]);
 
-  return await XLSXBuilder.build(rows, images);
+  return await XLSXBuilder.build({ cols: COLS, rows: rows, images: images, breaks: breaks, tab: 'التقرير' });
 }
 
 async function doExcelShare() {
   try {
-    toast('بنجهّز تقرير Excel...');
+    toast('بنجهّز ملف Excel...');
     var blob = await buildReportXlsx();
-    var f = new File([blob], 'REPORT-' + pkgFolderName().replace(/\s+/g, '_') + '.xlsx',
-      { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    if (navigator.canShare && navigator.canShare({ files: [f] })) {
-      await navigator.share({ files: [f], title: 'تقرير باكدج السلامة' });
+    var name = 'REPORT-' + pkgFolderName().replace(/\s+/g, '_') + '.xlsx';
+    if (await nativeShare(blob, name, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')) {
+      toast('ملف Excel جاهز');
       return;
     }
-    var url = URL.createObjectURL(f);
+    var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
-    a.href = url; a.download = f.name;
+    a.href = url;
+    a.download = name;
     document.body.appendChild(a); a.click();
     setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 4000);
+    toast('نزّلنا ملف Excel');
   } catch (e) {
-    if (e && e.name === 'AbortError') return;
-    toast('حصلت مشكلة في تجهيز ملف Excel');
+    toast('حصلت مشكلة في ملف Excel');
   }
 }

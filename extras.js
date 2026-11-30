@@ -97,6 +97,8 @@ function reportData() {
   var rows = [
     ['اسم الموقع', m.siteName || '-'],
     ['رقم الموقع', m.siteName || '-'],
+    ['المحافظة', m.gov || '-'],
+    ['النشاط', m.activity || '-'],
     ['القسم', m.section || '-'],
     ['نوع الموقع', m.type || '-'],
     ['تاريخ الموقع', fmtDate(m.date || todayISO())],
