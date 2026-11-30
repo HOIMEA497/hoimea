@@ -733,9 +733,10 @@ function viewExport() {
   /* ارسل التقرير: بيتبعت لوحده على السيرفر (إكسل خفيف بالصور جوّاه) من غير زيب */
   if (CONFIG.uploadUrl) {
     html += '<div class="card"><b>تقرير الإكسل</b>' +
-      '<p class="sub">ابعت لمسؤول السلامه</p>' +
-      '<div class="btn-row"><button type="button" class="btn" data-act="send-report"' +
-      (state.sending ? ' disabled' : '') + '>' + (state.sentAt ? 'ارسل التقرير تاني' : 'ارسل التقرير') + '</button></div>' +
+      '<p class="sub">ارسل لمسؤول السلامه</p>' +
+      '<div class="issue warn">سيتم ارسال التقرير وبدء باكدج جديد</div>' +
+      '<div class="btn-row"><button type="button" class="btn" style="font-size:17px" data-act="send-report"' +
+      (state.sending ? ' disabled' : '') + '>ارسل التقرير وابدء باكدج جديد</button></div>' +
       (state.sending ? '<div class="issue"><b>بنبعت التقرير</b>استنى شوية...</div>' : '') +
       (state.sentAt && !state.sending ? '<div class="issue ok"><b>اتبعث</b>تقرير الإكسل وصل في ' + esc(new Date(state.sentAt).toLocaleString('ar-EG')) + '</div>' : '') +
       (state.sendErr && !state.sending ? '<div class="issue bad"><b>مش اتبعت</b>' + esc(state.sendErr) +
