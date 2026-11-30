@@ -72,7 +72,9 @@ var XLSXBuilder = (function () {
       '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
       fonts + fills + borders +
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-      '<cellXfs count="' + XFS.length + '">' + xfs + '</cellXfs></styleSheet>';
+      '<cellXfs count="' + XFS.length + '">' + xfs + '</cellXfs>' +
+      '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+      '</styleSheet>';
   }
 
   /* opts: { cols:[widths], rows:[{h, cells:[{v,s,span}]}], images:[{col,row,cx,cy,blob}], tab } */
@@ -165,18 +167,47 @@ var XLSXBuilder = (function () {
       '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
       '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
       (drawing ? '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : '') +
+      '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' +
+      '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>' +
       '</Types>' });
 
     parts.push({ name: '_rels/.rels', text:
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>' +
+      '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>' +
       '</Relationships>' });
+
+    var nowIso = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+    parts.push({ name: 'docProps/core.xml', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"' +
+      ' xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/"' +
+      ' xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
+      '<dc:title>' + esc(opts.tab || 'HOI Report') + '</dc:title>' +
+      '<dc:creator>HOIMEA</dc:creator>' +
+      '<cp:lastModifiedBy>HOIMEA</cp:lastModifiedBy>' +
+      '<dcterms:created xsi:type="dcterms:W3CDTF">' + nowIso + '</dcterms:created>' +
+      '<dcterms:modified xsi:type="dcterms:W3CDTF">' + nowIso + '</dcterms:modified>' +
+      '</cp:coreProperties>' });
+
+    parts.push({ name: 'docProps/app.xml', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"' +
+      ' xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">' +
+      '<Application>HOIMEA</Application>' +
+      '</Properties>' });
 
     parts.push({ name: 'xl/workbook.xml', text:
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-      '<sheets><sheet name="' + esc(opts.tab || 'التقرير') + '" sheetId="1" r:id="rId1"/></sheets></workbook>' });
+      '<fileVersion appName="xl" lastEdited="7" lowestEdited="7" rupBuild="0"/>' +
+      '<workbookPr/>' +
+      '<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="16384" windowHeight="8192"/></bookViews>' +
+      '<sheets><sheet name="' + esc(opts.tab || 'التقرير') + '" sheetId="1" r:id="rId1"/></sheets>' +
+      '<calcPr calcId="191029"/>' +
+      '</workbook>' });
 
     parts.push({ name: 'xl/_rels/workbook.xml.rels', text:
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -191,15 +222,16 @@ var XLSXBuilder = (function () {
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
       '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
+      '<dimension ref="A1:' + colName(ncol) + Math.max(1, rows.length) + '"/>' +
       '<sheetViews><sheetView rightToLeft="1" tabSelected="1" workbookViewId="0"/></sheetViews>' +
       '<sheetFormatPr defaultRowHeight="18"/>' +
       '<cols>' + colsXml + '</cols>' +
       '<sheetData>' + sheetRows.join('') + '</sheetData>' +
       mergeXml +
-      breaksXml +
       '<printOptions horizontalCentered="1"/>' +
       '<pageMargins left="0.3" right="0.3" top="0.35" bottom="0.35" header="0.2" footer="0.2"/>' +
       '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>' +
+      breaksXml +
       (drawing ? '<drawing r:id="rId1"/>' : '') +
       '</worksheet>' });
 
