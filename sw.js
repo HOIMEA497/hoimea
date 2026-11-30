@@ -1,4 +1,4 @@
-var CACHE = 'hoi-safety-v12';
+var CACHE = 'hoi-safety-v14';
 var ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ var ASSETS = [
   './app.js',
   './extras.js',
   './xlsx.js',
+  './pdf.js',
   './data/matrix.js',
   './icons/hero.jpg',
   './icons/logo.png',

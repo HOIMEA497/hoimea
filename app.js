@@ -149,6 +149,9 @@ var state = {
   reject: null,      // {warn, stepId}
   storage: 'memory',
   uploaded: false,
+  sentAt: 0,        // وقت آخر إرسال ناجح لتقرير الإكسل
+  sending: false,
+  sendErr: '',
   code: '',
   codeErr: false,
   matrix: { q:'', grp:'all', nid:false },
@@ -619,6 +622,19 @@ function viewExport() {
   html += '<div class="card"><b>اسم الفولدر</b><p class="mono ltr">' + esc(folder) + '</p>' +
     '<p class="sub">' + state.shots.length + ' صورة في ' + FOLDERS.length + ' فولدر + INDEX.txt</p></div>';
 
+  /* ارسل التقرير: بيتبعت لوحده على السيرفر (إكسل خفيف بالصور جوّاه) من غير زيب */
+  if (CONFIG.uploadUrl) {
+    html += '<div class="card"><b>تقرير الإكسل</b>' +
+      '<p class="sub">زرار واحد: التقرير يتبعت للمسؤول على طول، من غير ما تجهّز الزيب ومن غير واتساب.</p>' +
+      '<div class="btn-row"><button type="button" class="btn" data-act="send-report"' +
+      (state.sending ? ' disabled' : '') + '>' + (state.sentAt ? 'ارسل التقرير تاني' : 'ارسل التقرير') + '</button></div>' +
+      (state.sending ? '<div class="issue"><b>بنبعت التقرير</b>استنى شوية...</div>' : '') +
+      (state.sentAt && !state.sending ? '<div class="issue ok"><b>اتبعث</b>تقرير الإكسل وصل في ' + esc(new Date(state.sentAt).toLocaleString('ar-EG')) + '</div>' : '') +
+      (state.sendErr && !state.sending ? '<div class="issue bad"><b>مش اتبعت</b>' + esc(state.sendErr) +
+        '<button type="button" class="btn ghost" style="min-height:36px;margin-top:6px" data-act="send-report">جرّب تاني</button></div>' : '') +
+      '</div>';
+  }
+
   var miss = missingSteps().length;
   if (miss) html += '<div class="issue warn"><b>لسه فيه ' + miss + ' خطوة ناقصة</b>لو جهزت الباكدج دلوقتي، النقص هيتكتب في INDEX.txt.</div>';
 
@@ -630,7 +646,7 @@ function viewExport() {
       '<p class="mono ltr">' + esc(exportState.name) + ' · ' + fmtSize(exportState.blob.size) + '</p>' +
       '<div class="btn-row"><button type="button" class="btn" data-act="share">ابعته على واتساب</button></div>' +
       '<div class="btn-row"><button type="button" class="btn secondary" data-act="download">نزّل الملف على التليفون</button></div>' +
-      (CONFIG.uploadUrl ? '<div class="btn-row"><button type="button" class="btn secondary" data-act="upload">ارفع على سيرفر الشركة</button></div>' : '') +
+      (CONFIG.uploadUrl ? '<div class="btn-row"><button type="button" class="btn secondary" data-act="upload">ارفع الباكدج كامل على سيرفر الشركة</button></div>' : '') +
       (state.uploaded ? '<div class="issue ok"><b>اترفع</b>الباكدج وصل على السيرفر.</div>' : '') +
       (exportState.saving ? '<div class="card"><b>بنحفظ الملف على التليفون</b>' +
         '<div class="progress"><i id="savebar" style="width:' + Math.round(exportState.saving.done / exportState.saving.total * 100) + '%"></i></div>' +
@@ -684,6 +700,7 @@ function bindEvents() {
     else if (act === 'share') { doShare(); }
     else if (act === 'download') { doDownload(); }
     else if (act === 'upload') { doUpload(); }
+    else if (act === 'send-report') { doSendReport(); }
     else if (act === 'reset') { doReset(); }
     else if (act === 'check-set') {
       var sid = t.getAttribute('data-step');
@@ -696,6 +713,7 @@ function bindEvents() {
     }
     else if (act === 'print') { doPrint(); }
     else if (act === 'excel') { doExcelShare(); }
+    else if (act === 'pdf') { doPdfShare(); }
     else if (act === 'close-overlay') { state.preview = null; state.reject = null; render(); }
     else if (act === 'retake') {
       var rsid = state.reject ? state.reject.stepId : state.stepId;
@@ -1101,6 +1119,9 @@ async function doBuild() {
     var idxBlob = new Blob([buildIndexText()], { type: 'text/plain;charset=utf-8' });
     entries.push({ path: folder + '/INDEX.txt', blob: idxBlob, date: new Date() });
     entries.push({ path: folder + '/REPORT.xlsx', blob: await buildReportXlsx(), date: new Date() });
+    try {
+      entries.push({ path: folder + '/REPORT.pdf', blob: await ReportPdf.build(), date: new Date() });
+    } catch (e) { /* لو الـ PDF فشل، الزيب يكمل بالإكسل */ }
     var ordered = [];
     FOLDERS.forEach(function (f) {
       state.shots.filter(function (s) { return s.folder === f; })
@@ -1199,6 +1220,38 @@ window.__saveFailed = function () {
 };
 
 
+
+/* إرسال تقرير الإكسل لوحده (خفيف، بالصور جوّاه) على السيرفر عشان يوصل للمسؤول */
+async function doSendReport() {
+  if (state.sending || !CONFIG.uploadUrl) return;
+  state.sending = true;
+  state.sendErr = '';
+  render();
+  try {
+    var blob = await buildReportXlsx();
+    var fd = new FormData();
+    var nm = 'REPORT-' + pkgFolderName().replace(/\s+/g, '_') + '.xlsx';
+    fd.append('file', new File([blob], nm, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    fd.append('site', ((state.meta.siteName || '') + ' ' + (state.meta.section || '')).trim());
+    fd.append('officer', state.meta.officer || '');
+    fd.append('date', state.meta.date || todayISO());
+    var res = await fetch(CONFIG.uploadUrl + '?report=1', {
+      method: 'POST',
+      headers: { 'x-upload-token': state.code },
+      body: fd
+    });
+    if (!res.ok) throw new Error('http ' + res.status);
+    state.sentAt = Date.now();
+    state.sending = false;
+    render();
+    toast('التقرير اتبعت');
+  } catch (e) {
+    state.sending = false;
+    state.sendErr = 'اتأكد من النت ومن الكود وجرّب تاني.';
+    render();
+    toast('التقرير مش اتبعت');
+  }
+}
 
 /* رفع الباكدج على السيرفر (بيشتغل بس لو CONFIG.uploadUrl متظبط) */
 async function doUpload() {

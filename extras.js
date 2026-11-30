@@ -263,8 +263,9 @@ function viewReport() {
   var h = '';
   h += '<h1>التقرير</h1>';
   h += '<p class="sub">ده التقرير اللي هيتبعت مع الباكدج. تقدر تحفظه PDF من زرار الطباعة.</p>';
-  h += '<div class="btn-row"><button type="button" class="btn" data-act="excel">نزّل التقرير Excel</button></div>';
-  h += '<div class="btn-row"><button type="button" class="btn secondary" data-act="print">احفظ PDF</button></div>';
+  h += '<div class="btn-row"><button type="button" class="btn" data-act="pdf">نزّل التقرير PDF</button></div>';
+  h += '<div class="btn-row"><button type="button" class="btn secondary" data-act="excel">نزّل التقرير Excel</button></div>';
+  h += '<div class="btn-row"><button type="button" class="btn secondary" data-act="print">طباعة / حفظ PDF من المتصفح</button></div>';
   h += '<div class="card report" id="reportRoot">' + reportBodyHtml() + '</div>';
   return h;
 }
@@ -345,6 +346,26 @@ async function doExcelShare() {
     toast('نزّلنا ملف Excel');
   } catch (e) {
     toast('حصلت مشكلة في ملف Excel');
+  }
+}
+
+async function doPdfShare() {
+  try {
+    toast('بنجهز تقرير PDF...');
+    var blob = await ReportPdf.build();
+    var name = 'REPORT-' + pkgFolderName().replace(/\s+/g, '_') + '.pdf';
+    if (await nativeShare(blob, name, 'application/pdf')) {
+      toast('تقرير PDF جاهز');
+      return;
+    }
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 4000);
+    toast('نزّلنا تقرير PDF');
+  } catch (e) {
+    toast('حصلت مشكلة في تقرير PDF');
   }
 }
 
