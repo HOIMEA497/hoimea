@@ -194,7 +194,7 @@ var state = {
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
 var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
-var APP_VER = '28';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
+var APP_VER = '29';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
 
 /* الباكدج الشغال والباكدجات المقفولة.
    الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
@@ -492,6 +492,7 @@ function render() {
   renderTop();
   renderTabs();
   window.scrollTo(0, 0);
+  suspNotes();
 }
 
 function renderTop() {
@@ -520,13 +521,14 @@ function mxEngineers(contr, dept) {
   datasetFor('matrix').records.forEach(function (r) {
     if (r.group !== 'Field team' && r.group !== 'Drivers') return;
     if (dept && (r.group !== 'Field team' || r.dept !== dept)) return;
-    if (!/active/i.test(r.status || '')) return;
     if (!/engineer|team leader|^t\.?\s?l\.?$/i.test(r.title || '')) return;
     if (contr && normContr(r.contractor) !== contr) return;
-    out.push(r.name);
+    out.push({ n: r.name, a: /active/i.test(r.status || '') });
   });
-  /* مقاول من غير مهندس أو تيم ليدر شغّال: نعرض الفريق الشغّال بتاعه عشان القائمة متفضلش فاضية */
-  if (!out.length && contr) return mxTeamList(contr, dept);
+  /* مقاول من غير مهندس أو تيم ليدر شغّال: نضيف فريقه عشان القائمة متفضلش ناقصة */
+  var anyActive = out.some(function (o) { return o.a; });
+  out = out.map(function (o) { return o.n; });
+  if (!anyActive && contr) out = out.concat(mxTeamList(contr, dept));
   return out.filter(function (v, i, a) { return v && a.indexOf(v) === i; }).sort();
 }
 /* توحيد أسماء المقاولين اللي جاية من الشيت (الشيت فيه MOON / CYCLE / Dam telecom / Smart Solution) */
@@ -541,7 +543,6 @@ function mxNameList(grp, contr, dept) {
   var out = [];
   datasetFor('matrix').records.forEach(function (r) {
     if (r.group !== grp) return;
-    if (!/active/i.test(r.status || '')) return;
     if (dept && grp === 'Field team' && r.dept !== dept) return;
     if (contr && normContr(r.contractor) !== contr) return;
     if (r.name) out.push(r.name);
@@ -556,11 +557,48 @@ function mxPlateList(contr) {
   var out = [];
   datasetFor('matrix').records.forEach(function (r) {
     if (r.group !== 'Cars') return;
-    if (!/active/i.test(r.status || '')) return;
     if (contr && normContr(r.contractor) !== contr) return;
     if (r.plate) out.push(r.plate);
   });
   return out.filter(function (v, i, a) { return a.indexOf(v) === i; }).sort();
+}
+/* الموقوفين بيظهروا في القوائم بعلامة، واختيارهم بيطلّع تنبيه بس ويكمّل عادي */
+function mxIsSusp(groups, key) {
+  if (!key) return false;
+  return datasetFor('matrix').records.some(function (r) {
+    if (groups.indexOf(r.group) < 0) return false;
+    if ((r.group === 'Cars' ? r.plate : r.name) !== key) return false;
+    return !/active/i.test(r.status || '');
+  });
+}
+var MX_G_PERSON = ['Field team', 'Drivers'];
+function suspLabel(n, groups) { return n + (mxIsSusp(groups, n) ? ' (موقوف)' : ''); }
+var _suspWarned = {};
+function suspNotes() {
+  if (state.screen !== 'start') return;
+  var m = state.meta;
+  var items = [
+    ['engineer', 'اسم المهندس أو التيم ليدر', m.engineer ? [m.engineer] : [], MX_G_PERSON],
+    ['team', 'أسماء الفريق', teamList(), ['Field team']],
+    ['driver', 'اسم السواق', m.driver ? [m.driver] : [], ['Drivers']],
+    ['plate', 'رقم اللوحة', m.plate ? [m.plate] : [], ['Cars']]
+  ];
+  var fresh = [];
+  items.forEach(function (it) {
+    var el = document.getElementById('w_' + it[0]);
+    var bad = it[2].filter(function (n) { return mxIsSusp(it[3], n); });
+    if (el) {
+      if (bad.length) {
+        el.style.display = '';
+        el.innerHTML = '<b>تنبيه: ' + (it[0] === 'plate' ? 'العربية دي موقوفة' : (bad.length > 1 ? 'دول موقوفين' : 'الشخص ده موقوف')) + '</b>' + bad.map(esc).join('، ') + ' (تقدر تكمل عادي)';
+      } else { el.style.display = 'none'; el.innerHTML = ''; }
+    }
+    bad.forEach(function (n) {
+      var k = it[0] + '|' + n;
+      if (!_suspWarned[k]) { _suspWarned[k] = 1; fresh.push(n); }
+    });
+  });
+  if (fresh.length) toast('تنبيه: ' + fresh.join('، ') + ' موقوف - تقدر تكمل عادي');
 }
 function mxSafetyList() {
   var recs = datasetFor('matrix').records;
@@ -587,7 +625,7 @@ function viewStart() {
   var picked = teamList();
   var teamChips = picked.length
     ? '<div class="chips">' + picked.map(function (n, i) {
-        return '<span class="chip">' + esc(n) + '<button type="button" data-act="team-del" data-i="' + i + '" aria-label="شيل">×</button></span>';
+        return '<span class="chip">' + esc(suspLabel(n, ['Field team'])) + '<button type="button" data-act="team-del" data-i="' + i + '" aria-label="شيل">×</button></span>';
       }).join('') + '</div>'
     : '';
   return '' +
@@ -620,17 +658,19 @@ function viewStart() {
       '<div class="field"><label for="f_engineer">اسم المهندس أو التيم ليدر</label>' +
         (eng.length
           ? '<select id="f_engineer"><option value="">اختار الاسم</option>' + eng.map(function (n) {
-              return '<option value="' + esc(n) + '"' + (m.engineer === n ? ' selected' : '') + '>' + esc(n) + '</option>';
+              return '<option value="' + esc(n) + '"' + (m.engineer === n ? ' selected' : '') + '>' + esc(suspLabel(n, MX_G_PERSON)) + '</option>';
             }).join('') + '</select>'
           : '<input id="f_engineer" placeholder="الاسم" value="' + esc(m.engineer) + '">') +
+        '<div class="issue bad" id="w_engineer" style="display:none;margin-top:8px"></div>' +
       '</div>' +
       '<div class="field"><label for="f_team_add">أسماء الفريق الموجود بالموقع</label>' +
         (team.length
           ? '<div class="row2" style="grid-template-columns:1fr auto"><select id="f_team_add"><option value="">اختار اسم</option>' +
-              team.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('') +
+              team.map(function (n) { return '<option value="' + esc(n) + '">' + esc(suspLabel(n, ['Field team'])) + '</option>'; }).join('') +
             '</select><button type="button" class="btn secondary" style="margin:0" data-act="team-add">أضف</button></div>'
           : '<input id="f_team" placeholder="اسم في كل سطر" value="' + esc(m.team) + '">') +
         teamChips +
+        '<div class="issue bad" id="w_team" style="display:none;margin-top:8px"></div>' +
       '</div>' +
       '<div class="field"><label for="f_officer">اسم مسؤول السلامة</label>' +
         (safe.length
@@ -643,18 +683,20 @@ function viewStart() {
         '<div class="field"><label for="f_driver">اسم السواق</label>' +
           (drvs.length
             ? '<select id="f_driver"><option value="">اختار السواق</option>' + drvs.map(function (n) {
-                return '<option value="' + esc(n) + '"' + (m.driver === n ? ' selected' : '') + '>' + esc(n) + '</option>';
+                return '<option value="' + esc(n) + '"' + (m.driver === n ? ' selected' : '') + '>' + esc(suspLabel(n, ['Drivers'])) + '</option>';
               }).join('') + '</select>'
             : '<input id="f_driver" placeholder="الاسم" value="' + esc(m.driver) + '">') +
         '</div>' +
         '<div class="field"><label for="f_plate">رقم اللوحة</label>' +
           (plts.length
             ? '<select id="f_plate"><option value="">اختار اللوحة</option>' + plts.map(function (n) {
-                return '<option value="' + esc(n) + '"' + (m.plate === n ? ' selected' : '') + '>' + esc(n) + '</option>';
+                return '<option value="' + esc(n) + '"' + (m.plate === n ? ' selected' : '') + '>' + esc(suspLabel(n, ['Cars'])) + '</option>';
               }).join('') + '</select>'
             : '<input id="f_plate" placeholder="ف س ن 2358" value="' + esc(m.plate) + '">') +
         '</div>' +
       '</div>' +
+      '<div class="issue bad" id="w_driver" style="display:none;margin-top:8px"></div>' +
+      '<div class="issue bad" id="w_plate" style="display:none;margin-top:8px"></div>' +
     '</div>' +
     '<div class="btn-row"><button type="button" class="btn" data-act="begin">ابدأ الباكدج</button></div>' +
     (state.shots.length ? '<div class="btn-row"><button type="button" class="btn secondary" data-act="resume">كمّل الباكدج اللي شغال (' + state.shots.length + ' صورة)</button></div>' : '') +
@@ -1049,6 +1091,7 @@ function bindEvents() {
     }
   });
 
+  document.addEventListener('change', function () { setTimeout(suspNotes, 0); });
   document.addEventListener('input', function (e) {
     var el = e.target;
     if (el.hasAttribute && el.hasAttribute('data-note-step')) {
