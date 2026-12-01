@@ -194,7 +194,7 @@ var state = {
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
 var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
-var APP_VER = '27';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
+var APP_VER = '28';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
 
 /* الباكدج الشغال والباكدجات المقفولة.
    الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
@@ -513,17 +513,20 @@ function renderTabs() {
   });
 }
 
-function mxEngineers(contr) {
+/* القسم (Civil / Telecom) بيفلتر الفيلد تيم بالعمود Department؛ السواقين والعربيات مفيهمش Department فبتتفلتر بالمقاول بس */
+function mxDept(sec) { return sec === 'Civil' || sec === 'Telecom' ? sec : ''; }
+function mxEngineers(contr, dept) {
   var out = [];
   datasetFor('matrix').records.forEach(function (r) {
     if (r.group !== 'Field team' && r.group !== 'Drivers') return;
+    if (dept && (r.group !== 'Field team' || r.dept !== dept)) return;
     if (!/active/i.test(r.status || '')) return;
     if (!/engineer|team leader|^t\.?\s?l\.?$/i.test(r.title || '')) return;
     if (contr && normContr(r.contractor) !== contr) return;
     out.push(r.name);
   });
   /* مقاول من غير مهندس أو تيم ليدر شغّال: نعرض الفريق الشغّال بتاعه عشان القائمة متفضلش فاضية */
-  if (!out.length && contr) return mxTeamList(contr);
+  if (!out.length && contr) return mxTeamList(contr, dept);
   return out.filter(function (v, i, a) { return v && a.indexOf(v) === i; }).sort();
 }
 /* توحيد أسماء المقاولين اللي جاية من الشيت (الشيت فيه MOON / CYCLE / Dam telecom / Smart Solution) */
@@ -534,11 +537,12 @@ function normContr(v) {
   var k = String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
   return CONTR_ALIASES[k] || String(v || '').trim();
 }
-function mxNameList(grp, contr) {
+function mxNameList(grp, contr, dept) {
   var out = [];
   datasetFor('matrix').records.forEach(function (r) {
     if (r.group !== grp) return;
     if (!/active/i.test(r.status || '')) return;
+    if (dept && grp === 'Field team' && r.dept !== dept) return;
     if (contr && normContr(r.contractor) !== contr) return;
     if (r.name) out.push(r.name);
   });
@@ -546,7 +550,7 @@ function mxNameList(grp, contr) {
     a = a.toLowerCase(); b = b.toLowerCase(); return a < b ? -1 : a > b ? 1 : 0;
   });
 }
-function mxTeamList(contr) { return mxNameList('Field team', contr || ''); }
+function mxTeamList(contr, dept) { return mxNameList('Field team', contr || '', dept || ''); }
 function mxDriverList(contr) { return mxNameList('Drivers', contr || ''); }
 function mxPlateList(contr) {
   var out = [];
@@ -571,9 +575,9 @@ function teamList() {
 }
 function viewStart() {
   var m = state.meta;
-  var eng = mxEngineers(m.contractor || '');
+  var eng = mxEngineers(m.contractor || '', mxDept(m.section));
   if (m.engineer && eng.indexOf(m.engineer) < 0) eng = [m.engineer].concat(eng);
-  var team = mxTeamList(m.contractor || '');
+  var team = mxTeamList(m.contractor || '', mxDept(m.section));
   var drvs = mxDriverList(m.contractor || '');
   if (m.driver && drvs.length && drvs.indexOf(m.driver) < 0) drvs = [m.driver].concat(drvs);
   var plts = mxPlateList(m.contractor || '');
@@ -1016,7 +1020,7 @@ function bindEvents() {
     if (el.id === 'f_contr') {
       saveMeta();
       var nc = state.meta.contractor;
-      var nd = mxDriverList(nc), np = mxPlateList(nc), nt = mxTeamList(nc), ne = mxEngineers(nc);
+      var nd = mxDriverList(nc), np = mxPlateList(nc), nt = mxTeamList(nc, mxDept(state.meta.section)), ne = mxEngineers(nc, mxDept(state.meta.section));
       if (ne.length && state.meta.engineer && ne.indexOf(state.meta.engineer) < 0) state.meta.engineer = '';
       if (nd.length && state.meta.driver && nd.indexOf(state.meta.driver) < 0) state.meta.driver = '';
       if (np.length && state.meta.plate && np.indexOf(state.meta.plate) < 0) state.meta.plate = '';
