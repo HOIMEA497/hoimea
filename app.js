@@ -194,7 +194,7 @@ var state = {
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
 var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
-var APP_VER = '29';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
+var APP_VER = '30';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
 
 /* الباكدج الشغال والباكدجات المقفولة.
    الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
@@ -574,16 +574,24 @@ function mxIsSusp(groups, key) {
 var MX_G_PERSON = ['Field team', 'Drivers'];
 function suspLabel(n, groups) { return n + (mxIsSusp(groups, n) ? ' (موقوف)' : ''); }
 var _suspWarned = {};
+/* أسماء الفريق: اللي اتضافوا + الاسم المختار في القايمة قبل ما يتضاف */
+function teamPending() {
+  var l = teamList().slice();
+  var sel = document.getElementById('f_team_add');
+  if (sel && sel.value && l.indexOf(sel.value) < 0) l.push(sel.value);
+  return l;
+}
 function suspNotes() {
   if (state.screen !== 'start') return;
   var m = state.meta;
   var items = [
     ['engineer', 'اسم المهندس أو التيم ليدر', m.engineer ? [m.engineer] : [], MX_G_PERSON],
-    ['team', 'أسماء الفريق', teamList(), ['Field team']],
+    ['team', 'أسماء الفريق', teamPending(), ['Field team']],
     ['driver', 'اسم السواق', m.driver ? [m.driver] : [], ['Drivers']],
     ['plate', 'رقم اللوحة', m.plate ? [m.plate] : [], ['Cars']]
   ];
   var fresh = [];
+  var nowBad = {};
   items.forEach(function (it) {
     var el = document.getElementById('w_' + it[0]);
     var bad = it[2].filter(function (n) { return mxIsSusp(it[3], n); });
@@ -595,9 +603,11 @@ function suspNotes() {
     }
     bad.forEach(function (n) {
       var k = it[0] + '|' + n;
+      nowBad[k] = 1;
       if (!_suspWarned[k]) { _suspWarned[k] = 1; fresh.push(n); }
     });
   });
+  Object.keys(_suspWarned).forEach(function (k) { if (!nowBad[k]) delete _suspWarned[k]; });
   if (fresh.length) toast('تنبيه: ' + fresh.join('، ') + ' موقوف - تقدر تكمل عادي');
 }
 function mxSafetyList() {
