@@ -194,7 +194,7 @@ var state = {
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
 var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
-var APP_VER = '26';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
+var APP_VER = '27';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
 
 /* الباكدج الشغال والباكدجات المقفولة.
    الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
@@ -522,6 +522,8 @@ function mxEngineers(contr) {
     if (contr && normContr(r.contractor) !== contr) return;
     out.push(r.name);
   });
+  /* مقاول من غير مهندس أو تيم ليدر شغّال: نعرض الفريق الشغّال بتاعه عشان القائمة متفضلش فاضية */
+  if (!out.length && contr) return mxTeamList(contr);
   return out.filter(function (v, i, a) { return v && a.indexOf(v) === i; }).sort();
 }
 /* توحيد أسماء المقاولين اللي جاية من الشيت (الشيت فيه MOON / CYCLE / Dam telecom / Smart Solution) */
