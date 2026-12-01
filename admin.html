@@ -68,7 +68,7 @@
         </div>
       </div>
       <button type="button" id="upload">ارفع وحدّث</button>
-      <p class="hint">ارفع ملف واحد في المرة. الملف بيتقري لوحده: شيت Field team بيحدّث الماتريكس، وشيت In House Team بيحدّث الـ PPE.</p>
+      <p class="hint">ارفع ملف واحد في المرة. الملف بيتقري لوحده: شيتات Field team وSafety team وDrivers وCars بتحدّث الماتريكس، وشيت In House Team بيحدّث الـ PPE.</p>
       <div class="msg" id="upMsg"></div>
     </section>
 
@@ -206,8 +206,19 @@
     return t;
   }
   function put(o, k, v) { if (v) o[k] = v; }
+  function normContr(v) {
+    var k = String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    var aliases = { 'cycle':'Cycle', 'moon':'Moon', 'zamzam':'Zamzam', 'dam telecom':'DAM Telecom',
+      'mobile radio':'Mobile Radio', 'upper telecom':'Upper Telecom', 'target':'Target',
+      'smart solution':'Smart Saluation', 'smart saluation':'Smart Saluation', 'in-house team':'In-House Team' };
+    return aliases[k] || String(v || '').trim();
+  }
   function rowsOf(wb, name) {
     var ws = wb.Sheets[name];
+    if (!ws) {
+      var hit = wb.SheetNames.filter(function (n) { return String(n).trim() === name; })[0];
+      ws = hit ? wb.Sheets[hit] : null;
+    }
     if (!ws) return [];
     var rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '', blankrows: true });
     if (ws['!ref']) {
@@ -227,10 +238,10 @@
   function parseMatrix(wb, stripNid) {
     var out = [];
     rowsOf(wb, 'Field team').slice(1).forEach(function (r) {
-      if (!cell(r[4])) return;
-      var o = { name: cell(r[4]), cid: cell(r[1]), nid: cell(r[2]), mob: cell(r[3]), dept: cell(r[0]),
-        title: cell(r[6]), status: cell(r[5]), contractor: cell(r[7]), group: 'Field team', courses: {} };
-      var map = { 'WAH-P': 9, 'WAH-T': 10, RA: 11, FA: 12, FF: 13, EC: 14, MCU: 15 };
+      if (!cell(r[3])) return;
+      var o = { name: cell(r[3]), cid: cell(r[1]), nid: cell(r[2]), mob: '', dept: cell(r[0]),
+        title: cell(r[5]), status: cell(r[4]), contractor: normContr(cell(r[6])), group: 'Field team', courses: {} };
+      var map = { 'WAH-P': 7, 'WAH-T': 8, RA: 9, FA: 10, FF: 11, EC: 12, MCU: 13 };
       for (var k in map) o.courses[k] = day(r[map[k]]) || null;
       out.push(o);
     });
@@ -241,6 +252,22 @@
       var map = { 'WAH-P': 10, 'WAH-T': 11, RA: 12, FA: 13, FF: 14, EC: 15, PPE: 16, Lifting: 17,
         Scaffold: 18, NEBOSH: 19, OSHA: 20, ISO45001: 21, MCU: 22, RDT: 23, Legal: 24 };
       for (var k2 in map) o.courses[k2] = day(r[map[k2]]) || null;
+      out.push(o);
+    });
+    rowsOf(wb, 'Drivers').slice(1).forEach(function (r) {
+      if (!cell(r[1])) return;
+      var o = { name: cell(r[1]), nid: cell(r[0]), status: cell(r[2]), title: cell(r[3]),
+        contractor: normContr(cell(r[4])), licType: cell(r[7]), group: 'Drivers', courses: {} };
+      o.courses.DDC = day(r[5]) || null;
+      o.courses.License = day(r[6]) || null;
+      o.courses.MCU = day(r[8]) || null;
+      out.push(o);
+    });
+    rowsOf(wb, 'Cars').slice(1).forEach(function (r) {
+      if (!cell(r[0])) return;
+      var o = { plate: cell(r[0]), chassis: cell(r[1]), status: cell(r[2]), brand: cell(r[3]),
+        model: cell(r[4]), type: cell(r[5]), contractor: normContr(cell(r[6])), driver: cell(r[7]),
+        group: 'Cars', courses: { CarLicense: day(r[8]) || null } };
       out.push(o);
     });
     if (stripNid) out.forEach(function (o) { delete o.nid; });

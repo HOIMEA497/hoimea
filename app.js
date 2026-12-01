@@ -194,7 +194,7 @@ var state = {
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
 var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
-var APP_VER = '24';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
+var APP_VER = '25';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
 
 /* الباكدج الشغال والباكدجات المقفولة.
    الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
@@ -501,11 +501,35 @@ function mxEngineers() {
   });
   return out.filter(function (v, i, a) { return v && a.indexOf(v) === i; }).sort();
 }
-function mxTeamList() {
+/* توحيد أسماء المقاولين اللي جاية من الشيت (الشيت فيه MOON / CYCLE / Dam telecom / Smart Solution) */
+var CONTR_ALIASES = { 'cycle':'Cycle', 'moon':'Moon', 'zamzam':'Zamzam', 'dam telecom':'DAM Telecom',
+  'mobile radio':'Mobile Radio', 'upper telecom':'Upper Telecom', 'target':'Target',
+  'smart solution':'Smart Saluation', 'smart saluation':'Smart Saluation', 'in-house team':'In-House Team' };
+function normContr(v) {
+  var k = String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return CONTR_ALIASES[k] || String(v || '').trim();
+}
+function mxNameList(grp, contr) {
   var out = [];
   datasetFor('matrix').records.forEach(function (r) {
-    if (/driver/i.test(r.title || '')) return;
+    if (r.group !== grp) return;
+    if (!/active/i.test(r.status || '')) return;
+    if (contr && normContr(r.contractor) !== contr) return;
     if (r.name) out.push(r.name);
+  });
+  return out.filter(function (v, i, a) { return a.indexOf(v) === i; }).sort(function (a, b) {
+    a = a.toLowerCase(); b = b.toLowerCase(); return a < b ? -1 : a > b ? 1 : 0;
+  });
+}
+function mxTeamList(contr) { return mxNameList('Field team', contr || ''); }
+function mxDriverList(contr) { return mxNameList('Drivers', contr || ''); }
+function mxPlateList(contr) {
+  var out = [];
+  datasetFor('matrix').records.forEach(function (r) {
+    if (r.group !== 'Cars') return;
+    if (!/active/i.test(r.status || '')) return;
+    if (contr && normContr(r.contractor) !== contr) return;
+    if (r.plate) out.push(r.plate);
   });
   return out.filter(function (v, i, a) { return a.indexOf(v) === i; }).sort();
 }
@@ -524,7 +548,11 @@ function viewStart() {
   var m = state.meta;
   var eng = mxEngineers();
   if (m.engineer && eng.indexOf(m.engineer) < 0) eng = [m.engineer].concat(eng);
-  var team = mxTeamList();
+  var team = mxTeamList(m.contractor || '');
+  var drvs = mxDriverList(m.contractor || '');
+  if (m.driver && drvs.length && drvs.indexOf(m.driver) < 0) drvs = [m.driver].concat(drvs);
+  var plts = mxPlateList(m.contractor || '');
+  if (m.plate && plts.length && plts.indexOf(m.plate) < 0) plts = [m.plate].concat(plts);
   var safe = mxSafetyList();
   if (m.officer && safe.length && safe.indexOf(m.officer) < 0) safe = [m.officer].concat(safe);
   var picked = teamList();
@@ -584,9 +612,19 @@ function viewStart() {
       '</div>' +
       '<div class="row2">' +
         '<div class="field"><label for="f_driver">اسم السواق</label>' +
-          '<input id="f_driver" placeholder="الاسم" value="' + esc(m.driver) + '"></div>' +
+          (drvs.length
+            ? '<select id="f_driver"><option value="">اختار السواق</option>' + drvs.map(function (n) {
+                return '<option value="' + esc(n) + '"' + (m.driver === n ? ' selected' : '') + '>' + esc(n) + '</option>';
+              }).join('') + '</select>'
+            : '<input id="f_driver" placeholder="الاسم" value="' + esc(m.driver) + '">') +
+        '</div>' +
         '<div class="field"><label for="f_plate">رقم اللوحة</label>' +
-          '<input id="f_plate" placeholder="ف س ن 2358" value="' + esc(m.plate) + '"></div>' +
+          (plts.length
+            ? '<select id="f_plate"><option value="">اختار اللوحة</option>' + plts.map(function (n) {
+                return '<option value="' + esc(n) + '"' + (m.plate === n ? ' selected' : '') + '>' + esc(n) + '</option>';
+              }).join('') + '</select>'
+            : '<input id="f_plate" placeholder="ف س ن 2358" value="' + esc(m.plate) + '">') +
+        '</div>' +
       '</div>' +
     '</div>' +
     '<div class="btn-row"><button type="button" class="btn" data-act="begin">ابدأ الباكدج</button></div>' +
@@ -941,6 +979,25 @@ function bindEvents() {
       var fc = document.getElementById('f_contr');
       if (fc) fc.innerHTML = contrOptions(el.value || 'Civil', '');
       saveMeta();
+      state.meta.driver = '';
+      state.meta.plate = '';
+      state.meta.team = '';
+      persistKV();
+      render();
+      return;
+    }
+    if (el.id === 'f_contr') {
+      saveMeta();
+      var nc = state.meta.contractor;
+      var nd = mxDriverList(nc), np = mxPlateList(nc), nt = mxTeamList(nc);
+      if (nd.length && state.meta.driver && nd.indexOf(state.meta.driver) < 0) state.meta.driver = '';
+      if (np.length && state.meta.plate && np.indexOf(state.meta.plate) < 0) state.meta.plate = '';
+      if (nt.length) {
+        var kept = teamList().filter(function (n) { return nt.indexOf(n) >= 0; });
+        state.meta.team = kept.join(', ');
+      }
+      persistKV();
+      render();
       return;
     }
     if (el.id === 'f_act') {
@@ -955,7 +1012,7 @@ function bindEvents() {
     }
     if (el.id === 'f_type' || el.id === 'f_date' || el.id === 'f_officer' ||
         el.id === 'f_driver' || el.id === 'f_plate' || el.id === 'f_name' || el.id === 'f_engineer' || el.id === 'f_team' ||
-        el.id === 'f_gov' || el.id === 'f_act_other' || el.id === 'f_contr') {
+        el.id === 'f_gov' || el.id === 'f_act_other') {
       saveMeta();
     }
   });
@@ -1803,6 +1860,7 @@ function mxFiltered() {
   var q = (state.matrix.q || '').trim().toLowerCase();
   var g = state.matrix.grp || 'all';
   return mxData().filter(function (r) {
+    if (r.group !== 'Field team' && r.group !== 'Safety team') return false;
     if (g === 'field' && r.group !== 'Field team') return false;
     if (g === 'safety' && r.group !== 'Safety team') return false;
     if (g !== 'all' && g !== 'field' && g !== 'safety' && r.dept !== g) return false;
