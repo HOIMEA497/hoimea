@@ -107,6 +107,7 @@ var ReportPdf = (function () {
     pair('مسؤول السلامة', m.officer, 'تاريخ الزيارة', fmtDate(m.date || todayISO()));
     pair('رقم الموقع', m.siteName, 'القسم', m.section);
     pair('المحافظة', m.gov, 'النشاط', m.activity);
+    full('المقاول', m.contractor);
     pair('نوع الموقع', m.type, 'اسم المهندس', m.engineer);
     full('الفريق الموجود بالموقع', m.team);
     pair('السواق', m.driver, 'رقم اللوحة', m.plate);

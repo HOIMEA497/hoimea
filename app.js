@@ -6,6 +6,41 @@
 
 var FOLDERS = ['Car', 'ID', 'Kit', 'PPE', 'Risk', 'Site', 'Work'];
 
+/* أنشطة الموقع لكل قسم: الدروب ليست بتتملى من هنا حسب القسم المختار.
+   Civil: قائمة محمد النهائية (1 ديسمبر 2026). Telecom: مؤقتة لحد ما يبعت قائمته.
+   "أخرى" بتتضاف على أي قسم من actOptions وتفتح خانة كتابة حرة. */
+var ACTIVITIES = {
+  Civil: ['Excavation', 'Concrete Work', 'Survey', 'PM Survey', 'Erection Site', 'Install Ring', 'Install Bracket', 'Install RF', 'Install Antenna', 'Install Fence', 'Shroud Box', 'Install Cage', 'Fix Door', 'Change Wire', 'Change Stairs', 'Dismental Site', 'Install Earth System', 'Acceptance', 'Painting Tower', 'Install outdoor', 'Cable tray', 'Clear Alarm', 'Clear Snag', 'Dismental RF'],
+  Telecom: ['New Site', 'Install RRU', 'Install Link', 'Install Fiber', 'Alingment', 'Dismental Link', 'Dismental Site', 'Clearance', 'Clear Alarm', 'Cutover', 'Acceptance']
+};
+var ACT_OTHER = '__other__';
+function actOptions(section, current) {
+  var list = (ACTIVITIES[section] || ACTIVITIES.Civil).slice();
+  var inList = current && list.indexOf(current) >= 0;
+  var html = '<option value="">اختار النشاط</option>' + list.map(function (a) {
+    return '<option value="' + esc(a) + '"' + (inList && current === a ? ' selected' : '') + '>' + esc(a) + '</option>';
+  }).join('');
+  return html + '<option value="' + ACT_OTHER + '"' + (current && !inList ? ' selected' : '') + '>أخرى (اكتب النشاط)</option>';
+}
+function actIsOther(section, current) {
+  if (!current) return false;
+  var list = ACTIVITIES[section] || ACTIVITIES.Civil;
+  return list.indexOf(current) < 0;
+}
+
+/* المقاولين لكل قسم (قوائم محمد، 1 ديسمبر 2026) + In-House Team على الاتنين. مفيش "أخرى" هنا. */
+var CONTRACTORS = {
+  Civil: ['Cycle', 'Zamzam', 'Moon', 'In-House Team'],
+  Telecom: ['DAM Telecom', 'Mobile Radio', 'Upper Telecom', 'Target', 'Smart Saluation', 'In-House Team']
+};
+function contrOptions(section, current) {
+  var list = (CONTRACTORS[section] || CONTRACTORS.Civil).slice();
+  if (current && list.indexOf(current) < 0) list.unshift(current);
+  return '<option value="">اختار المقاول</option>' + list.map(function (a) {
+    return '<option value="' + esc(a) + '"' + (current === a ? ' selected' : '') + '>' + esc(a) + '</option>';
+  }).join('');
+}
+
 /* إعدادات السيرفر (فاضية = مفيش رفع، كل حاجة على التليفون بس) */
 var CONFIG = {
   dataUrl: 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task',        // مثال: https://xxxx.supabase.co/functions/v1/hoimea
@@ -139,7 +174,7 @@ var STEPS = [
 var state = {
   screen: 'home',
   stepId: null,
-  meta: { siteName:'', siteCode:'', type:'RT', section:'Civil', date:'', engineer:'', team:'', officer:'', driver:'', plate:'', gov:'', activity:'' },
+  meta: { siteName:'', siteCode:'', type:'RT', section:'Civil', date:'', engineer:'', team:'', officer:'', driver:'', plate:'', gov:'', activity:'', contractor:'' },
   checks: {},
   notes: {},
   skip: {},         // {stepId:[{label, ts}]} بنود "لا يوجد عمل"
@@ -159,7 +194,7 @@ var state = {
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
 var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
-var APP_VER = '22';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
+var APP_VER = '24';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
 
 /* الباكدج الشغال والباكدجات المقفولة.
    الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
@@ -308,7 +343,7 @@ async function finishPackage(reason) {
   state.checks = {}; state.notes = {}; state.skip = {}; state.globalNote = '';
   state.preview = null; state.reject = null;
   /* مسؤول السلامة بيفضل زي ما هو: نفس الشخص على نفس التليفون */
-  state.meta = { siteName:'', siteCode:'', type:'RT', section:'Civil', date: todayISO(), engineer:'', team:'', officer: state.meta.officer || '', driver:'', plate:'', gov:'', activity:'' };
+  state.meta = { siteName:'', siteCode:'', type:'RT', section:'Civil', date: todayISO(), engineer:'', team:'', officer: state.meta.officer || '', driver:'', plate:'', gov:'', activity:'', contractor:'' };
   exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
   state.uploaded = false; state.sentAt = 0; state.sending = false; state.sendErr = '';
   pkgState = { id: newPkgId(), shotIds: [] };
@@ -514,12 +549,15 @@ function viewStart() {
       '</div>' +
       '<div class="field"><label for="f_gov">المحافظة</label>' +
         '<input id="f_gov" placeholder="مثال: القاهرة" value="' + esc(m.gov || '') + '"></div>' +
-      '<div class="field"><label for="f_act">النشاط اللي بيتم في الموقع</label>' +
-        '<input id="f_act" placeholder="مثال: Link Installation" value="' + esc(m.activity || '') + '"></div>' +
       '<div class="field"><label for="f_section">القسم</label>' +
         '<select id="f_section">' + ['Civil','Telecom'].map(function (t) {
           return '<option value="' + t + '"' + ((m.section || 'Civil') === t ? ' selected' : '') + '>' + t + '</option>';
         }).join('') + '</select></div>' +
+      '<div class="field"><label for="f_act">النشاط اللي بيتم في الموقع</label>' +
+        '<select id="f_act">' + actOptions(m.section || 'Civil', m.activity || '') + '</select>' +
+        '<input id="f_act_other" placeholder="اكتب النشاط" style="margin-top:8px;' + (actIsOther(m.section || 'Civil', m.activity || '') ? '' : 'display:none;') + '" value="' + esc(actIsOther(m.section || 'Civil', m.activity || '') ? m.activity : '') + '"></div>' +
+      '<div class="field"><label for="f_contr">المقاول</label>' +
+        '<select id="f_contr">' + contrOptions(m.section || 'Civil', m.contractor || '') + '</select></div>' +
       '<div class="field"><label for="f_date">التاريخ</label>' +
         '<input id="f_date" type="date" value="' + esc(m.date || todayISO()) + '"></div>' +
       '<div class="field"><label for="f_engineer">اسم المهندس أو التيم ليدر</label>' +
@@ -895,9 +933,29 @@ function bindEvents() {
       render();
       return;
     }
-    if (el.id === 'f_type' || el.id === 'f_section' || el.id === 'f_date' || el.id === 'f_officer' ||
+    if (el.id === 'f_section') {
+      var fa = document.getElementById('f_act');
+      if (fa) fa.innerHTML = actOptions(el.value || 'Civil', '');
+      var fo = document.getElementById('f_act_other');
+      if (fo) { fo.value = ''; fo.style.display = 'none'; }
+      var fc = document.getElementById('f_contr');
+      if (fc) fc.innerHTML = contrOptions(el.value || 'Civil', '');
+      saveMeta();
+      return;
+    }
+    if (el.id === 'f_act') {
+      var fo2 = document.getElementById('f_act_other');
+      if (fo2) {
+        var other = el.value === ACT_OTHER;
+        fo2.style.display = other ? '' : 'none';
+        if (other) fo2.focus(); else fo2.value = '';
+      }
+      saveMeta();
+      return;
+    }
+    if (el.id === 'f_type' || el.id === 'f_date' || el.id === 'f_officer' ||
         el.id === 'f_driver' || el.id === 'f_plate' || el.id === 'f_name' || el.id === 'f_engineer' || el.id === 'f_team' ||
-        el.id === 'f_gov' || el.id === 'f_act') {
+        el.id === 'f_gov' || el.id === 'f_act_other' || el.id === 'f_contr') {
       saveMeta();
     }
   });
@@ -920,7 +978,7 @@ function bindEvents() {
       clearTimeout(bindEvents._ng);
       bindEvents._ng = setTimeout(persistKV, 500);
     } else if (el.id === 'f_officer' || el.id === 'f_driver' || el.id === 'f_plate' || el.id === 'f_name' || el.id === 'f_engineer' || el.id === 'f_team' ||
-               el.id === 'f_gov' || el.id === 'f_act') {
+               el.id === 'f_gov' || el.id === 'f_act' || el.id === 'f_act_other') {
       clearTimeout(bindEvents._nm);
       bindEvents._nm = setTimeout(saveMeta, 400);
     }
@@ -946,7 +1004,9 @@ function saveMeta() {
     state.meta.driver = g('f_driver').trim();
     state.meta.plate = g('f_plate').trim();
     state.meta.gov = g('f_gov').trim();
-    state.meta.activity = g('f_act').trim();
+    var act = g('f_act');
+    state.meta.activity = (act === ACT_OTHER) ? g('f_act_other').trim() : act.trim();
+    state.meta.contractor = g('f_contr').trim();
   }
   persistKV();
 }
@@ -1084,7 +1144,7 @@ async function doReset() {
     state.shots = [];
     state.checks = {}; state.notes = {}; state.skip = {}; state.globalNote = '';
     state.preview = null; state.reject = null;
-    state.meta = { siteName:'', siteCode:'', type:'RT', section:'Civil', date:todayISO(), engineer:'', team:'', officer:'', driver:'', plate:'', gov:'', activity:'' };
+    state.meta = { siteName:'', siteCode:'', type:'RT', section:'Civil', date:todayISO(), engineer:'', team:'', officer:'', driver:'', plate:'', gov:'', activity:'', contractor:'' };
     exportState = { busy:false, blob:null, name:'', err:'' };
     archives = []; pkgState = { id: newPkgId(), shotIds: [] };
     if (db) { await idbClear('shots'); await idbClear('kv'); }
@@ -1195,6 +1255,7 @@ function buildIndexText() {
   L.push('رقم الموقع: ' + (state.meta.siteName || '-'));
   L.push('المحافظة: ' + (state.meta.gov || '-'));
   L.push('النشاط: ' + (state.meta.activity || '-'));
+  L.push('المقاول: ' + (state.meta.contractor || '-'));
   L.push('القسم: ' + (state.meta.section || '-'));
   L.push('نوع الموقع: ' + (state.meta.type || '-'));
   L.push('تاريخ الموقع: ' + fmtDate(state.meta.date || todayISO()));

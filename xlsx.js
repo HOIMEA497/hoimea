@@ -347,6 +347,7 @@ async function buildReportXlsx() {
   pair('مسؤول السلامة', m.officer, 'تاريخ الزيارة', fmtDate(m.date || todayISO()));
   pair('رقم الموقع', m.siteName, 'القسم', m.section);
   pair('المحافظة', m.gov, 'النشاط', m.activity);
+  pushRow(26, [{ v: 'المقاول', s: 3 }, { v: m.contractor || '-', s: 4, span: NCOL - 1 }]);
   pair('نوع الموقع', m.type, 'اسم المهندس', m.engineer);
   pushRow(26, [{ v: 'الفريق الموجود بالموقع', s: 3 }, { v: m.team || '-', s: 4, span: NCOL - 1 }]);
   pair('السواق', m.driver, 'رقم اللوحة', m.plate);

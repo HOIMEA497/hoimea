@@ -104,6 +104,7 @@ function reportData() {
     ['رقم الموقع', m.siteName || '-'],
     ['المحافظة', m.gov || '-'],
     ['النشاط', m.activity || '-'],
+    ['المقاول', m.contractor || '-'],
     ['القسم', m.section || '-'],
     ['نوع الموقع', m.type || '-'],
     ['تاريخ الموقع', fmtDate(m.date || todayISO())],
