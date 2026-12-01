@@ -105,7 +105,9 @@
     FN = (q || localStorage.getItem('hoimea.fn') || '').replace(/\/+$/, '');
     if (q) localStorage.setItem('hoimea.fn', FN);
   }
-  var KEY = localStorage.getItem('hoimea.adminkey') || '';
+  // الكود مبقى بيتخزن على الجهاز: الجلسة بس، وبيروح مع القفل
+  var KEY = '';
+  try { KEY = sessionStorage.getItem('hoimea.adminkey') || ''; localStorage.removeItem('hoimea.adminkey'); } catch (e) { KEY = ''; }
   var $ = function (id) { return document.getElementById(id); };
 
   function say(el, text, bad) {
@@ -123,7 +125,7 @@
     loadMeta().then(function (ok) {
       $('login').disabled = false;
       if (!ok) { KEY = ''; say($('loginMsg'), 'الكود غلط أو السيرفر مش شغال. جرّب تاني.', true); return; }
-      localStorage.setItem('hoimea.adminkey', KEY);
+      try { sessionStorage.setItem('hoimea.adminkey', KEY); } catch (e) {}
       show($('loginCard'), false);
       show($('panel'), true);
       loadPackages();
@@ -132,7 +134,7 @@
 
   function loadMeta() {
     $('metaBody').innerHTML = '<tr><td colspan="3" class="empty">جاري التحميل...</td></tr>';
-    return fetch(FN + '?admin=1&meta=1&key=' + encodeURIComponent(KEY))
+    return fetch(FN + '?admin=1&meta=1', { headers: { 'x-admin-key': KEY } })
       .then(function (r) { if (!r.ok) throw new Error('bad'); return r.json(); })
       .then(function (j) {
         var rows = j.datasets || [];
@@ -154,7 +156,7 @@
 
   function loadPackages() {
     $('pkgBody').innerHTML = '<tr><td colspan="5" class="empty">جاري التحميل...</td></tr>';
-    fetch(FN + '?json=1&key=' + encodeURIComponent(KEY))
+    fetch(FN + '?json=1', { headers: { 'x-admin-key': KEY } })
       .then(function (r) { if (!r.ok) throw new Error('bad'); return r.json(); })
       .then(function (j) {
         var list = j.packages || [];
@@ -165,7 +167,9 @@
         }
         $('pkgBody').innerHTML = list.map(function (p) {
           return '<tr><td>' + (p.day || '-') + '</td><td>' + (p.site || '-') + '</td><td>' + (p.officer || '-') +
-            '</td><td>' + (p.size_mb || 0) + ' MB</td><td><a href="' + p.url + '" target="_blank" rel="noopener">تحميل</a></td></tr>';
+            '</td><td>' + (p.size_mb || 0) + ' MB</td><td>' + (p.url
+              ? '<a href="' + p.url + '" target="_blank" rel="noopener" title="الرابط صالح 5 دقايق">تحميل</a>'
+              : '<span class="empty">الملف مش موجود</span>') + '</td></tr>';
         }).join('');
       })
       .catch(function () {
@@ -289,9 +293,9 @@
       .then(function (sets) {
         if (!sets.length) throw new Error('sheets');
         say($('upMsg'), 'بيتم الرفع...');
-        return fetch(FN + '?admin=1&json=1&key=' + encodeURIComponent(KEY), {
+        return fetch(FN + '?admin=1&json=1', {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', 'x-admin-key': KEY },
           body: JSON.stringify({ source: f.name, strip_nid: strip, datasets: sets }),
         });
       })
@@ -324,7 +328,7 @@
         else if (e.message === 'sheets') msg = 'الملف مش فيه شيتات معروفة (Field team أو In House Team).';
         else if (e.message === 'lib') msg = 'مكتبة قراءة الإكسيل مش موجودة. افتح الصفحة تاني.';
         say($('upMsg'), msg, true);
-        if (e.message === 'key') { localStorage.removeItem('hoimea.adminkey'); show($('panel'), false); show($('loginCard'), true); }
+        if (e.message === 'key') { try { sessionStorage.removeItem('hoimea.adminkey'); } catch (er) {} show($('panel'), false); show($('loginCard'), true); }
       })
       .then(function () { $('upload').disabled = false; });
   }
@@ -334,6 +338,10 @@
   $('upload').addEventListener('click', upload);
   $('refreshMeta').addEventListener('click', function () { loadMeta(); });
   $('refreshPkg').addEventListener('click', function () { loadPackages(); });
+  // روابط التنزيل موقّعة وبتخلص بعد 5 دقايق، فبنجدد القائمة بعد أي تحميل
+  $('pkgBody').addEventListener('click', function (e) {
+    if (e.target && e.target.tagName === 'A') setTimeout(loadPackages, 2000);
+  });
 
   if (KEY) { $('key').value = KEY; enter(KEY); }
 })();

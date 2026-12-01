@@ -11,7 +11,7 @@ var CONFIG = {
   dataUrl: 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task',        // مثال: https://xxxx.supabase.co/functions/v1/hoimea
   uploadUrl: 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task',      // نفس العنوان (بيتبعت عليه الباكدج)
   appUrl: 'https://hoimea497.github.io/hoimea/',         // عنوان الاستضافة (بيتحط وقت البناء)
-  seedCode: '1957'    // الكود المحلي وقت ما مفيش سيرفر
+  seedCode: ''    // الكود المحلي وقت ما مفيش سيرفر
 };
 try {
   var _cfg = JSON.parse(localStorage.getItem('hoi.config') || 'null');
@@ -154,10 +154,12 @@ var state = {
   sendErr: '',
   code: '',
   codeErr: false,
+  needUpdate: false,   // السيرفر رفض طريقة المصادقة القديمة: النسخة قديمة
   matrix: { q:'', grp:'all', nid:false },
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
 var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
+var APP_VER = '22';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
 
 /* الباكدج الشغال والباكدجات المقفولة.
    الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
@@ -1412,9 +1414,10 @@ async function doSendReport() {
     fd.append('date', state.meta.date || todayISO());
     var res = await fetch(CONFIG.uploadUrl + '?report=1', {
       method: 'POST',
-      headers: { 'x-upload-token': state.code },
+      headers: { 'x-upload-token': state.code, 'x-app-ver': APP_VER },
       body: fd
     });
+    if (res.status === 401) await noteAuthRefused(res);
     if (!res.ok) throw new Error('http ' + res.status);
     state.sentAt = Date.now();
     state.sending = false;
@@ -1440,9 +1443,10 @@ async function doUpload() {
     fd.append('date', state.meta.date || todayISO());
     var res = await fetch(CONFIG.uploadUrl, {
       method: 'POST',
-      headers: { 'x-upload-token': state.code },
+      headers: { 'x-upload-token': state.code, 'x-app-ver': APP_VER },
       body: fd
     });
+    if (res.status === 401) await noteAuthRefused(res);
     if (!res.ok) throw new Error('http ' + res.status);
     state.uploaded = true;
     render();
@@ -1461,6 +1465,7 @@ async function setOfficerCode(el) {
     if (got === CONFIG.seedCode) {
       state.code = got;
       await persistCode();
+      state.needUpdate = false;
       state.screen = state.screen;
       render();
     } else {
@@ -1680,10 +1685,27 @@ async function persistCode() {
   if (!db) return;
   await idbPut('kv', { code: state.code || '' }, 'code');
 }
+/* السيرفر بقى بيرفض الكود في الرابط: معناها النسخة اللي على التليفون قديمة */
+async function noteAuthRefused(res) {
+  try {
+    var j = await res.json();
+    if (j && j.error === 'auth moved to header') {
+      state.needUpdate = true;
+      state.codeErr = false;
+      render();
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
 async function refreshData(kind) {
   if (!CONFIG.dataUrl || !state.code) return false;
   try {
-    var res = await fetch(CONFIG.dataUrl + '?data=' + kind + '&code=' + encodeURIComponent(state.code), { cache: 'no-store' });
+    var res = await fetch(CONFIG.dataUrl + '?data=' + kind, {
+      cache: 'no-store',
+      headers: { 'x-officer-code': state.code, 'x-app-ver': APP_VER }
+    });
+    if (res.status === 401 && await noteAuthRefused(res)) return false;
     if (!res.ok) return false;
     var j = await res.json();
     if (!j || !Array.isArray(j.records) || !j.records.length) return false;
@@ -1696,7 +1718,7 @@ async function refreshData(kind) {
 }
 
 /* ---------------- HOI Matrix ---------------- */
-var MATRIX_PIN = '1957';
+// (كان هنا PIN محلي ثابت للشاشة - اتشال: مفيش بوابة محلية، الصلاحية على السيرفر)
 var MX_LABELS = {
   'WAH-P':'WAH عملي','WAH-T':'WAH نظري','RA':'RA','FA':'First Aid','FF':'Fire Fighting','EC':'EC',
   'MCU':'MCU','PPE':'PPE inspect','Lifting':'Lifting','Scaffold':'Scaffold','NEBOSH':'NEBOSH',
@@ -1775,7 +1797,9 @@ function viewCodeGate(kind, back) {
       '<div class="field"><label for="codein">كود مسؤول السلامة</label>' +
         '<input id="codein" type="password" inputmode="text" autocomplete="off" placeholder="الكود">' +
       '</div>' +
-      (state.codeErr ? '<div class="issue bad"><b>الكود غلط</b>جرّب تاني.</div>' : '') +
+      (state.needUpdate
+        ? '<div class="issue bad"><b>حدّث التطبيق</b>النسخة اللي على التليفون قديمة ومش هتقدر تجيب البيانات. اقفل التطبيق وافتحه والنت شغال، أو نزّل النسخة الجديدة من الرابط اللي وصلك.</div>'
+        : (state.codeErr ? '<div class="issue bad"><b>الكود غلط</b>جرّب تاني.</div>' : '')) +
       '<button type="button" class="btn" data-act="code-set" data-kind="' + kind + '">فتح</button>' +
       '<p class="sub" style="margin-top:10px">' + (CONFIG.dataUrl
         ? 'الكود عند مسؤول السلامة. أول مرة محتاج نت عشان ينزّل البيانات، وبعد كده بتتخزن على التليفون وتشتغل أوفلاين.'
