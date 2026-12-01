@@ -190,11 +190,11 @@ var state = {
   code: '',
   codeErr: false,
   needUpdate: false,   // السيرفر رفض طريقة المصادقة القديمة: النسخة قديمة
-  matrix: { q:'', grp:'all', nid:false },
+  matrix: { q:'', grp:'all', contr:'', nid:false },
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
 var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
-var APP_VER = '25';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
+var APP_VER = '26';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
 
 /* الباكدج الشغال والباكدجات المقفولة.
    الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
@@ -451,7 +451,26 @@ function pkgFolderName() {
 }
 
 /* ---------------- render ---------------- */
+/* تحديث الماتريكس في الخلفية: من غير ما يمسح أو يعطّل حاجة، ومبيرسمش الشاشة لو بيكتب أو في خطوة تصوير */
+var _mxQuiet = false, _mxStartTried = false;
+function mxNeedsSync() {
+  var d = DATA.matrix;
+  if (!d || !d.records || !d.records.length) return true;
+  return !d.records.some(function (r) { return r.group === 'Drivers' || r.group === 'Cars'; });
+}
+function quietRefresh() {
+  if (_mxQuiet || !CONFIG.dataUrl || !state.code || navigator.onLine === false) return;
+  _mxQuiet = true;
+  refreshData('matrix').then(function (ok) {
+    _mxQuiet = false;
+    if (!ok) return;
+    var a = document.activeElement;
+    var typing = a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName);
+    if (state.screen === 'home' || state.screen === 'matrix' || (state.screen === 'start' && !typing)) render();
+  }, function () { _mxQuiet = false; });
+}
 function render() {
+  if (state.screen === 'start' && !_mxStartTried && mxNeedsSync()) { _mxStartTried = true; setTimeout(quietRefresh, 0); }
   var html = '';
   if (state.screen === 'home') html = viewHome();
   else if (state.screen === 'matrix') html = viewMatrix();
@@ -494,10 +513,14 @@ function renderTabs() {
   });
 }
 
-function mxEngineers() {
+function mxEngineers(contr) {
   var out = [];
   datasetFor('matrix').records.forEach(function (r) {
-    if (/engineer|team leader/i.test(r.title || '')) out.push(r.name);
+    if (r.group !== 'Field team' && r.group !== 'Drivers') return;
+    if (!/active/i.test(r.status || '')) return;
+    if (!/engineer|team leader|^t\.?\s?l\.?$/i.test(r.title || '')) return;
+    if (contr && normContr(r.contractor) !== contr) return;
+    out.push(r.name);
   });
   return out.filter(function (v, i, a) { return v && a.indexOf(v) === i; }).sort();
 }
@@ -546,7 +569,7 @@ function teamList() {
 }
 function viewStart() {
   var m = state.meta;
-  var eng = mxEngineers();
+  var eng = mxEngineers(m.contractor || '');
   if (m.engineer && eng.indexOf(m.engineer) < 0) eng = [m.engineer].concat(eng);
   var team = mxTeamList(m.contractor || '');
   var drvs = mxDriverList(m.contractor || '');
@@ -940,6 +963,7 @@ function bindEvents() {
         render();
       });
     }
+    else if (act === 'mx-contr') { var cv = t.getAttribute('data-val'); state.matrix.contr = state.matrix.contr === cv ? '' : cv; render(); }
     else if (act === 'mx-filter') { state.matrix.grp = t.getAttribute('data-val'); render(); }
     else if (act === 'mx-nid') { state.matrix.nid = !state.matrix.nid; render(); }
     else if (act === 'mx-lock') { state.code = ''; state.matrix.q = ''; state.ppe.q = ''; persistCode(); render(); }
@@ -982,6 +1006,7 @@ function bindEvents() {
       state.meta.driver = '';
       state.meta.plate = '';
       state.meta.team = '';
+      state.meta.engineer = '';
       persistKV();
       render();
       return;
@@ -989,7 +1014,8 @@ function bindEvents() {
     if (el.id === 'f_contr') {
       saveMeta();
       var nc = state.meta.contractor;
-      var nd = mxDriverList(nc), np = mxPlateList(nc), nt = mxTeamList(nc);
+      var nd = mxDriverList(nc), np = mxPlateList(nc), nt = mxTeamList(nc), ne = mxEngineers(nc);
+      if (ne.length && state.meta.engineer && ne.indexOf(state.meta.engineer) < 0) state.meta.engineer = '';
       if (nd.length && state.meta.driver && nd.indexOf(state.meta.driver) < 0) state.meta.driver = '';
       if (np.length && state.meta.plate && np.indexOf(state.meta.plate) < 0) state.meta.plate = '';
       if (nt.length) {
@@ -1708,6 +1734,7 @@ async function boot() {
   bindEvents();
   state.screen = 'home';
   render();
+  quietRefresh();
 
   if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !window.Hoimea) {
     navigator.serviceWorker.register('sw.js').catch(function () {});
@@ -1856,6 +1883,7 @@ function mxChip(k, v) {
   var cls = dd < 0 ? 'bad' : (dd <= 60 ? 'soon' : 'ok');
   return '<span class="mx-chip ' + cls + '">' + esc(lab) + ' <bdi>' + esc(v) + '</bdi></span>';
 }
+var MX_CONTRACTORS = ['Cycle','Zamzam','Moon','DAM Telecom','Mobile Radio','Upper Telecom','Target','Smart Saluation','In-House Team'];
 function mxFiltered() {
   var q = (state.matrix.q || '').trim().toLowerCase();
   var g = state.matrix.grp || 'all';
@@ -1864,6 +1892,7 @@ function mxFiltered() {
     if (g === 'field' && r.group !== 'Field team') return false;
     if (g === 'safety' && r.group !== 'Safety team') return false;
     if (g !== 'all' && g !== 'field' && g !== 'safety' && r.dept !== g) return false;
+    if (state.matrix.contr && normContr(r.contractor) !== state.matrix.contr) return false;
     if (!q) return true;
     return (r.name + ' ' + r.cid + ' ' + r.nid + ' ' + r.title + ' ' + r.dept + ' ' + r.mob).toLowerCase().indexOf(q) >= 0;
   });
@@ -1895,7 +1924,7 @@ function mxCard(r) {
 function mxListHtml() {
   var list = mxFiltered();
   if (!list.length) return '<div class="card"><p>مفيش نتايج بالبحث ده.</p></div>';
-  var h = '<div class="mx-count">' + list.length + ' من ' + mxData().length + '</div>';
+  var h = '<div class="mx-count">' + list.length + ' من ' + mxData().filter(function (r) { return r.group === 'Field team' || r.group === 'Safety team'; }).length + '</div>';
   for (var i = 0; i < list.length; i++) h += mxCard(list[i]);
   return h;
 }
@@ -1944,6 +1973,9 @@ function viewMatrix() {
     '<h1>HOI Matrix</h1>' +
     '<div class="field" style="margin-top:0"><input id="mxq" type="search" placeholder="ابحث بالاسم أو الكود أو الرقم القومي" value="' + esc(state.matrix.q) + '"></div>' +
     '<div class="mx-filters">' + chips + '</div>' +
+    '<div class="mx-filters">' + MX_CONTRACTORS.map(function (c) {
+      return '<button type="button" class="mx-f' + (state.matrix.contr === c ? ' on' : '') + '" data-act="mx-contr" data-val="' + esc(c) + '">' + esc(c) + '</button>';
+    }).join('') + '</div>' +
     '<div class="mx-tools">' +
       '<button type="button" class="btn ghost" data-act="mx-nid" style="min-height:40px;font-size:14px">' + (state.matrix.nid ? 'إخفاء الأرقام القومية' : 'إظهار الأرقام القومية') + '</button>' +
       '<button type="button" class="btn ghost" data-act="mx-lock" style="min-height:40px;font-size:14px">قفل</button>' +
