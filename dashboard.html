@@ -267,11 +267,17 @@
     };
   }
 
+  /* بعض المتصفحات بتمنع الطلب اللي فيه هيدر زيادة؛ لو حصل كده بنجرب بالكود في الرابط */
+  function apiGet(qs) {
+    return fetch(FN + qs, { headers: { 'x-admin-key': KEY } })
+      .catch(function () { return fetch(FN + qs + '&key=' + encodeURIComponent(KEY)); });
+  }
+
   function load() {
     show($('gateMsg'), false);
     say($('gateMsg'), '');
     if (DEMO) { DATA = demoData(); show($('demoBanner'), true); paint(); return; }
-    return fetch(FN + '?dash=1&days=30', { headers: { 'x-admin-key': KEY } })
+    return apiGet('?dash=1&days=30')
       .then(function (r) {
         if (r.status === 401) { var e = new Error('key'); e.code = 401; throw e; }
         if (!r.ok) throw new Error('server');
@@ -421,10 +427,15 @@
     $('btnSaveSites').disabled = true;
     say($('sitesMsg'), 'بنحفظ...');
     $('sitesMsg').style.color = 'var(--muted)';
+    var body = JSON.stringify({ sites: sites });
     fetch(FN + '?sites=1', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-admin-key': KEY },
-      body: JSON.stringify({ sites: sites })
+      body: body
+    }).catch(function () {
+      return fetch(FN + '?sites=1&key=' + encodeURIComponent(KEY), {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: body
+      });
     }).then(function (r) {
       if (!r.ok) throw new Error('bad');
       return r.json();
