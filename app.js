@@ -196,7 +196,7 @@ var state = {
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
 var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
-var APP_VER = '34';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
+var APP_VER = '35';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
 
 /* الباكدج الشغال والباكدجات المقفولة.
    الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
@@ -502,6 +502,8 @@ function renderTop() {
   if (tb) tb.style.display = state.screen === 'home' ? 'none' : 'flex';
   var n = state.shots.length;
   var d = doneSteps();
+  var tbk = document.getElementById('topback');
+  if (tbk) tbk.style.display = ['start','steps','step','report','export','archive'].indexOf(state.screen) >= 0 ? '' : 'none';
   if (['home','matrix','ppe','start'].indexOf(state.screen) >= 0) { $topstat.textContent = ''; return; }
   $topstat.innerHTML = '<span class="mono">' + n + '</span> صورة · <span class="mono">' + d + '/' + STEPS.length + '</span> خطوة';
 }
@@ -1987,6 +1989,7 @@ function overlayHtml() {
 function viewHome() {
   var h = '';
   h += '<div class="home-hero">' +
+    '<div class="home-by">By.Mohamed Sabry</div>' +
     '<div class="home-logo"><img src="icons/logo.png" alt="HOI MEA"></div>' +
     '<div class="home-hero-sub">Site Safety Package</div>' +
     '</div>';
