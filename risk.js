@@ -490,7 +490,7 @@ function riskEnsure() {
   if (!Array.isArray(r.f99.strokes)) r.f99.strokes = [];
   return r;
 }
-var RISK_NOPHOTO = { 9: 1, 10: 1, 11: 1, 13: 1, 14: 1, 16: 1 };
+var RISK_NOPHOTO = { 9: 1, 10: 1, 11: 1, 12: 1, 13: 1, 14: 1, 16: 1 };
 function riskItemStep(i) { if (RISK_NOPHOTO[i + 1]) return null; return RISK_LINK[i + 1] || ('rk' + (i + 1 < 10 ? '0' : '') + (i + 1)); }
 function riskAnswer(i) { return riskEnsure().a[i + 1] || ''; }
 function riskAnsweredCount() { var n = 0; for (var i = 0; i < RISK_ITEMS.length; i++) if (riskAnswer(i)) n++; return n; }
@@ -999,7 +999,8 @@ var RiskPdf = (function () {
     return new Promise(function (res) { if (!src) return res(null); var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = src; });
   }
   function str(s) { return new TextEncoder().encode(s); }
-  async function makePdf(canv) {
+  async function makePdf(canv, PW, PH) {
+    var W = PW || 842, H = PH || 595;
     var blobs = await Promise.all(canv.map(function (c) { return new Promise(function (r) { c.toBlob(r, 'image/jpeg', 0.9); }); }));
     var chunks = [], len = 0;
     function push(u) { chunks.push(u); len += u.length; }
@@ -1082,6 +1083,78 @@ var RiskPdf = (function () {
       else if (i === 2) txt(state.meta.officer || '', cx - 80 - (wEach - 80) / 2, y + h / 2, 8, '#111', 'center');
     });
     y += h + 8;
+  }
+  return { build: build, makePdf: makePdf };
+})();
+
+/* ============================================================
+   F99-EMERGENCY-PLAN.pdf: Letter طولي، زي ورقة HOI-QHS-F99
+   ============================================================ */
+var F99Pdf = (function () {
+  var W = 612, H = 792, K = 2, M = 36, BLUE = '#00B0F0', BORDER = '#000';
+  var FONT = '"Tahoma","Noto Naskh Arabic","Droid Arabic Naskh","Segoe UI",sans-serif';
+  var g;
+  function txt(s, x, y, sz, al, b, col) { g.font = (b ? 'bold ' : '') + sz + 'px ' + FONT; g.fillStyle = col || '#000'; g.textAlign = al || 'right'; g.fillText(String(s == null ? '' : s), x, y); }
+  function cell(x, y, w, h, fill, s, b, al) {
+    if (fill) { g.fillStyle = fill; g.fillRect(x, y, w, h); }
+    g.strokeStyle = BORDER; g.lineWidth = 0.8; g.strokeRect(x, y, w, h);
+    if (s != null && s !== '') {
+      var sz = 10, t = String(s);
+      g.font = (b ? 'bold ' : '') + sz + 'px ' + FONT;
+      while (g.measureText(t).width > w - 10 && sz > 6) { sz -= 0.5; g.font = (b ? 'bold ' : '') + sz + 'px ' + FONT; }
+      if (al === 'center') txt(t, x + w / 2, y + h / 2 + 0.5, sz, 'center', b);
+      else txt(t, x + w - 5, y + h / 2 + 0.5, sz, 'right', b);
+    }
+  }
+  function loadImg(src) { return new Promise(function (res) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = src; }); }
+  async function build() {
+    var r = riskEnsure(), f = r.f99, m = state.meta;
+    var c = document.createElement('canvas'); c.width = W * K; c.height = H * K;
+    g = c.getContext('2d'); g.scale(K, K); g.direction = 'rtl'; g.textBaseline = 'middle';
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    var logo = await loadImg('icons/logo.png');
+    if (logo) { var lh = 40, lw = lh * logo.width / logo.height; g.drawImage(logo, M, 28, lw, lh); }
+    txt('خطه طوارئ الموقع', W - M, 52, 24, 'right', true);
+    g.strokeStyle = '#000'; g.lineWidth = 1; g.beginPath(); g.moveTo(M, 78); g.lineTo(W - M, 78); g.stroke();
+    var TW = W - M * 2, y = 98, rh = 22, q = TW / 4;
+    /* الجدول الأول: 2 × 4 (الأزرق على اليمين) */
+    cell(M + q * 3, y, q, rh, BLUE, 'رقم الموقع', false, 'center'); cell(M + q * 2, y, q, rh, null, m.siteName);
+    cell(M + q, y, q, rh, BLUE, 'التاريخ', false, 'center'); cell(M, y, q, rh, null, fmtDate(m.date || todayISO()));
+    y += rh;
+    cell(M + q * 3, y, q, rh, BLUE, 'اسم المشروع', false, 'center'); cell(M + q * 2, y, q, rh, null, F99_FIXED.project);
+    cell(M + q, y, q, rh, BLUE, 'اسم المسؤول', false, 'center'); cell(M, y, q, rh, null, m.engineer);
+    y += rh + 28;
+    var LW = TW * 0.45;
+    var rows = [
+      ['ارقام الطوارئ الرئيسيه ( الاسعاف – الشرطه –المطافى)', F99_FIXED.emerg, true],
+      ['رقم الطوارئ الخاص بالشركة', F99_FIXED.company, true],
+      ['اقرب مستشفى للموقع', f.hospital],
+      ['اسم السائق ورقمه', ((m.driver || '') + ' ' + (f.phone || '')).trim()],
+      ['المسؤول عن الانقاذ داخل الموقع', f.rescue],
+      ['المسؤول عن اخلاء الموقع', f.evac],
+      ['المسؤول عن الاسعافات الاوليه', f.firstaid],
+      ['المسؤول عن مكافحه الحريق', f.fire],
+      ['نقطة التجمع', f.assembly],
+      ['المسافة المقدرة للمستشفى (كم)', f.dist],
+      ['الوقت المتوقع للوصول (دقيقة)', f.eta]
+    ];
+    rows.forEach(function (rw) {
+      cell(M + TW - LW, y, LW, rh, BLUE, rw[0], false, 'right');
+      cell(M, y, TW - LW, rh, null, rw[1], !!rw[2], 'right');
+      y += rh;
+    });
+    y += 22;
+    cell(M, y, TW, 22, BLUE, 'خريطه الطوارئ والانقاذ', true, 'center'); y += 22;
+    var mh = H - 60 - y;
+    g.strokeStyle = BORDER; g.lineWidth = 0.8; g.strokeRect(M, y, TW, mh);
+    if (f.sketch) {
+      var im = await loadImg(f.sketch);
+      if (im) { var s = Math.min((TW - 8) / im.width, (mh - 8) / im.height), iw = im.width * s, ih = im.height * s; g.drawImage(im, M + (TW - iw) / 2, y + (mh - ih) / 2, iw, ih); }
+    }
+    if (f.map) txt(f.map, M + TW - 6, y + mh - 10, 9, 'right');
+    g.strokeStyle = '#000'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(M, H - 42); g.lineTo(W - M, H - 42); g.stroke();
+    txt('Document #: HOI-QHS-F99      Issue Date:01.07.2024      Version #: 01      Revision #: 00', M, H - 30, 9, 'left');
+    return await RiskPdf.makePdf([c], W, H);
   }
   return { build: build };
 })();

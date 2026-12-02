@@ -126,11 +126,10 @@ var STEPS = [
     ] },
 
   /* ---------- Risk ---------- */
-  { id:'toolbox', folder:'Risk', title:'TBT', min:1, max:4,
-    shoot:'مطلوب صورة لل TBT موضح بها الأشخاص بالموقع بكامل مهماتها الشخصية.' },
-  { id:'f99', folder:'Risk', title:'خطة الطوارئ', min:1, max:3,
-    shoot:'الورقة كاملة: نقطة التجمع، المسافة لأقرب مستشفى، واسم المنقذ أو "لا يوجد عمل على ارتفاعات".',
-    checks:[{id:'f99_full', q:'نقطة التجمع والمسافة للمستشفى مكتوبين؟'}] },
+  { id:'toolbox', folder:'Risk', title:'TBT - صورة المحاضرة', min:1, max:1,
+    shoot:'صورة المحاضرة (TBT) موضح بها الأشخاص بالموقع بكامل مهماتها الشخصية.' },
+  { id:'tbt_paper', folder:'Risk', title:'TBT - صورة ورقة TBT', min:1, max:1,
+    shoot:'صورة ورقة ال TBT نفسها (الأسماء والتوقيعات) واضحة ومقروءة.' },
   { id:'driver_eval', folder:'Risk', title:'تقييم السواق', min:1, max:2,
     shoot:'ورقة تقييم السواق متعلمة.' },
   { id:'vehicle_check', folder:'Risk', title:'فحص العربية', min:1, max:2,
@@ -1595,6 +1594,7 @@ async function doBuild() {
     ]);
     entries.push({ path: folder + '/REPORT.xlsx', blob: res[0], date: new Date() });
     try { var rp = await RiskPdf.build(); entries.push({ path: folder + '/RISK-ASSESSMENT.pdf', blob: rp, date: new Date() }); } catch (er) {}
+    try { var fp = await F99Pdf.build(); entries.push({ path: folder + '/F99-EMERGENCY-PLAN.pdf', blob: fp, date: new Date() }); } catch (er) {}
     try { var sk = riskEnsure().f99.sketch; if (sk) entries.push({ path: folder + '/F99-SKETCH.png', blob: await (await fetch(sk)).blob(), date: new Date() }); } catch (er) {}
     if (res[1]) entries.push({ path: folder + '/REPORT.pdf', blob: res[1], date: new Date() });
     var ordered = [];
