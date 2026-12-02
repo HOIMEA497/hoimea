@@ -196,7 +196,7 @@ var state = {
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
 var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
-var APP_VER = '32';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
+var APP_VER = '33';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
 
 /* الباكدج الشغال والباكدجات المقفولة.
    الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
@@ -1664,7 +1664,7 @@ window.__saveFailed = function () {
 
 /* إرسال تقرير الإكسل لوحده (خفيف، بالصور جوّاه) على السيرفر عشان يوصل للمسؤول */
 /* رفع التقرير: XHR عشان نعرف نسبة الرفع الحقيقية، ومهلة واضحة بدل انتظار مالوش آخر */
-var SEND_STALL_MS = 25000, SEND_REPLY_MS = 45000, SEND_MAX_MS = 150000;
+var SEND_STALL_MS = 15000, SEND_REPLY_MS = 45000, SEND_MAX_MS = 150000;
 function sendProg(msg, pct) {
   state.sendMsg = msg; if (pct != null) state.sendPct = pct;
   var t = document.getElementById('sendtxt'), b = document.getElementById('sendbar');
@@ -1698,6 +1698,24 @@ function postReport(url, fd, headers) {
     x.send(fd);
   });
 }
+/* فحص سريع للنت قبل الإرسال: طلب صغير على السيرفر من غير كود */
+function pingServer(ms) {
+  return new Promise(function (resolve) {
+    var x = new XMLHttpRequest(), t0 = Date.now(), done = false;
+    function fin(ok) { if (done) return; done = true; resolve({ ok: ok, ms: Date.now() - t0 }); }
+    x.open('GET', CONFIG.uploadUrl + '?ping=1&_=' + Date.now());
+    x.timeout = ms;
+    x.onload = function () { fin(x.status >= 200 && x.status < 300); };
+    x.onerror = function () { fin(false); };
+    x.ontimeout = function () { fin(false); };
+    x.send();
+  });
+}
+function newSendId() {
+  var a = new Uint8Array(12);
+  try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < 12; i++) a[i] = Math.floor(Math.random() * 256); }
+  return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+}
 async function doSendReport() {
   if (state.sending || !CONFIG.uploadUrl) return;
   state.sending = true;
@@ -1711,14 +1729,28 @@ async function doSendReport() {
     await ensureExportAssets();
     sendProg('بنجهّز ملف الإكسل...', 14);
     var blob = await buildReportXlsx();
-    var fd = new FormData();
     var nm = 'REPORT-' + pkgFolderName().replace(/\s+/g, '_') + '.xlsx';
-    fd.append('file', new File([blob], nm, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-    fd.append('site', ((state.meta.siteName || '') + ' ' + (state.meta.section || '')).trim());
-    fd.append('officer', state.meta.officer || '');
-    fd.append('date', state.meta.date || todayISO());
-    sendProg('بنرفع الملف...', 20);
-    var res = await postReport(CONFIG.uploadUrl + '?report=1', fd, { 'x-upload-token': state.code, 'x-app-ver': APP_VER });
+    sendProg('بنتأكد من النت...', 18);
+    var pg = await pingServer(6000);
+    if (!pg.ok) { sendProg('النت ضعيف جدًا، بنجرب تاني...', 18); pg = await pingServer(6000); }
+    if (!pg.ok) throw { kind: 'weaknet' };
+    if (pg.ms > 2500) sendProg('النت بطيء، الإرسال ممكن ياخد وقت...', 20);
+    var sendId = newSendId();
+    var res = null, tries = 2;
+    for (var attempt = 1; attempt <= tries; attempt++) {
+      var fd2 = new FormData();
+      fd2.append('file', new File([blob], nm, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      fd2.append('site', ((state.meta.siteName || '') + ' ' + (state.meta.section || '')).trim());
+      fd2.append('officer', state.meta.officer || '');
+      fd2.append('date', state.meta.date || todayISO());
+      sendProg(attempt > 1 ? 'الرفع وقف، بنحاول تاني على اتصال جديد...' : 'بنرفع الملف...', 20);
+      try {
+        res = await postReport(CONFIG.uploadUrl + '?report=1', fd2, { 'x-upload-token': state.code, 'x-app-ver': APP_VER, 'x-send-id': sendId });
+        break;
+      } catch (e2) {
+        if (attempt >= tries || !e2 || e2.kind === 'http') throw e2;
+      }
+    }
     if (res.status === 401) await noteAuthRefused({ status: 401, clone: function () { return { json: function () { return Promise.resolve({}); }, text: function () { return Promise.resolve(res.responseText || ''); } }; }, json: function () { return Promise.resolve({}); }, text: function () { return Promise.resolve(res.responseText || ''); } });
     if (res.status < 200 || res.status >= 300) throw { kind: 'http', status: res.status };
     state.sentAt = Date.now();
@@ -1729,7 +1761,8 @@ async function doSendReport() {
   } catch (e) {
     state.sending = false;
     var k = e && e.kind;
-    state.sendErr = k === 'stall' ? 'الرفع واقف. اتأكد من النت وجرّب تاني.'
+    state.sendErr = k === 'weaknet' ? 'النت ضعيف جدًا، السيرفر مش بيرد. جرّب لما النت يتحسن.'
+      : k === 'stall' ? 'الرفع واقف. اتأكد من النت وجرّب تاني.'
       : k === 'noreply' ? 'السيرفر ما ردّش. ممكن يكون وصل، اتأكد مع مسؤول السلامة قبل ما تبعته تاني.'
       : e && e.status === 401 ? 'الكود مش مظبوط.'
       : 'جرّب تاني. اتأكد من النت ومن الكود.';
