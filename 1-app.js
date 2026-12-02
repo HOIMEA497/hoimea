@@ -1,0 +1,2449 @@
+'use strict';
+/* ============================================================
+   باكدج السلامة - تطبيق مسؤول السلامة
+   كل الصور بتتحفظ بالبايت الأصلي زي ما الكاميرا طلعتها.
+   ============================================================ */
+
+var FOLDERS = ['Car', 'ID', 'Kit', 'PPE', 'Risk', 'RiskPhotos', 'Site', 'Work'];
+
+/* أنشطة الموقع لكل قسم: الدروب ليست بتتملى من هنا حسب القسم المختار.
+   Civil: قائمة محمد النهائية (1 ديسمبر 2026). Telecom: مؤقتة لحد ما يبعت قائمته.
+   "أخرى" بتتضاف على أي قسم من actOptions وتفتح خانة كتابة حرة. */
+var ACTIVITIES = {
+  Civil: ['Excavation', 'Concrete Work', 'Survey', 'PM Survey', 'Erection Site', 'Install Ring', 'Install Bracket', 'Install RF', 'Install Antenna', 'Install Fence', 'Shroud Box', 'Install Cage', 'Fix Door', 'Change Wire', 'Change Stairs', 'Dismental Site', 'Install Earth System', 'Acceptance', 'Painting Tower', 'Install outdoor', 'Cable tray', 'Clear Alarm', 'Clear Snag', 'Dismental RF'],
+  Telecom: ['New Site', 'Install RRU', 'Install Link', 'Install Fiber', 'Alingment', 'Dismental Link', 'Dismental Site', 'Clearance', 'Clear Alarm', 'Cutover', 'Acceptance']
+};
+var ACT_OTHER = '__other__';
+function actOptions(section, current) {
+  var list = (ACTIVITIES[section] || ACTIVITIES.Civil).slice();
+  var inList = current && list.indexOf(current) >= 0;
+  var html = '<option value="">اختار النشاط</option>' + list.map(function (a) {
+    return '<option value="' + esc(a) + '"' + (inList && current === a ? ' selected' : '') + '>' + esc(a) + '</option>';
+  }).join('');
+  return html + '<option value="' + ACT_OTHER + '"' + (current && !inList ? ' selected' : '') + '>أخرى (اكتب النشاط)</option>';
+}
+function actIsOther(section, current) {
+  if (!current) return false;
+  var list = ACTIVITIES[section] || ACTIVITIES.Civil;
+  return list.indexOf(current) < 0;
+}
+
+/* المقاولين لكل قسم (قوائم محمد، 1 ديسمبر 2026) + In-House Team على الاتنين. مفيش "أخرى" هنا. */
+var CONTRACTORS = {
+  Civil: ['Cycle', 'Zamzam', 'Moon', 'In-House Team'],
+  Telecom: ['DAM Telecom', 'Mobile Radio', 'Upper Telecom', 'Target', 'Smart Saluation', 'In-House Team']
+};
+function contrOptions(section, current) {
+  var list = (CONTRACTORS[section] || CONTRACTORS.Civil).slice();
+  if (current && list.indexOf(current) < 0) list.unshift(current);
+  return '<option value="">اختار المقاول</option>' + list.map(function (a) {
+    return '<option value="' + esc(a) + '"' + (current === a ? ' selected' : '') + '>' + esc(a) + '</option>';
+  }).join('');
+}
+
+/* إعدادات السيرفر (فاضية = مفيش رفع، كل حاجة على التليفون بس) */
+var CONFIG = {
+  dataUrl: 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task',        // مثال: https://xxxx.supabase.co/functions/v1/hoimea
+  uploadUrl: 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task',      // نفس العنوان (بيتبعت عليه الباكدج)
+  appUrl: 'https://hoimea497.github.io/hoimea/',         // عنوان الاستضافة (بيتحط وقت البناء)
+  seedCode: ''    // الكود المحلي وقت ما مفيش سيرفر
+};
+try {
+  var _cfg = JSON.parse(localStorage.getItem('hoi.config') || 'null');
+  if (_cfg) for (var _k in _cfg) CONFIG[_k] = _cfg[_k];
+} catch (e) {}
+
+// the APK falls back to its own bundled copy when the hosted app cannot load;
+// that copy has a different storage area, so warn before anyone works in it
+function showLocalCopyNotice() {
+  if (!/[?&]local=1/.test(location.search)) return;
+  var d = document.createElement('div');
+  d.className = 'local-copy';
+  d.textContent = 'نسخة محلية مؤقتة: النت مش شغال، والكود والبيانات والباكدجات مش هتتحفظ هنا. وصّل النت واقفل التطبيق وافتحه تاني قبل ما تبدأ.';
+  document.body.appendChild(d);
+}
+
+
+var STEPS = [
+  /* ---------- Car ---------- */
+  { id:'car_front', folder:'Car', title:'العربية من قدام', min:1, max:4,
+    shoot:'صورة كاملة للعربية من قدام. خد خطوة لورا عشان العربية تبان كلها في الصورة.' },
+  { id:'car_rear', folder:'Car', title:'العربية من ورا + اللوحة', min:1, max:4,
+    shoot:'صورة من ورا، واللوحة الخلفية تكون مقروءة (الأرقام والحروف).',
+    checks:[{id:'plate', q:'اللوحة الخلفية واضحة ومقروءة؟'}] },
+  { id:'car_belts_front', folder:'Car', title:'الأحزمة الأمامية', min:1, max:3,
+    shoot:'صورة للحزامين الأماميين وهما مربوطين.' },
+  { id:'car_belts_rear', folder:'Car', title:'الأحزمة الخلفية', min:1, max:3,
+    shoot:'صورة توضح الـ3 أحزمة الخلفية.' },
+  { id:'car_airbag_driver', folder:'Car', title:'إيرباج الدركسيون', min:1, max:3,
+    shoot:'صورة للدركسيون تبين الإيرباج.' },
+  { id:'car_airbag_passenger', folder:'Car', title:'إيرباج التابلوه', min:1, max:3,
+    shoot:'صورة للتابلوه تبين إيرباج الراكب.' },
+  { id:'car_dash', folder:'Car', title:'لمبات التشيك - صورتين', min:2, max:4,
+    shoot:'صورة للعداد قبل التشغيل (اللمبات مولعة) وصورة بعد التشغيل (اللمبات طفت).',
+    checks:[{id:'dash_off', q:'اللمبات بتطفى بعد التشغيل؟'}] },
+  { id:'car_licenses', folder:'Car', title:'رخصة العربية ورخصة السواق', min:2, max:4,
+    shoot:'صورة واضحة لرخصة العربية وصورة واضحة لرخصة السواق، وتاريخ الانتهاء يبان في الاتنين.',
+    checks:[
+      {id:'car_lic_valid', q:'تاريخ انتهاء رخصة العربية مقروء ولسه ساري؟'},
+      {id:'drv_lic_valid', q:'رخصة السواق سارية ومقروءة؟'}
+    ] },
+  { id:'car_kit', folder:'Car', title:'شنطة الاسعافات والمثلث وطفاية السياره', min:1, max:3,
+    shoot:'صورة واحدة فيها: شنطة الإسعافات الصغيرة + المثلث (أو القمع) + الطفاية الصغيرة.',
+    rule:'الصغيرة اللي مع الإسعافات والمثلث دي طفاية العربية، وأي ماركة عادي.' },
+  { id:'car_ext', folder:'Car', title:'طفاية حريق السياره', min:1, max:3,
+    shoot:'كلوز أب على مؤشر الطفاية وتاريخ الإنتاج.',
+    checks:[{id:'car_ext_green', q:'مؤشر طفاية العربية في المنطقة الخضراء؟'}] },
+
+  /* ---------- ID ---------- */
+  { id:'id_badges', folder:'ID', title:'كارنيهات العاملين', min:2, max:2,
+    shoot:'صورتين بس: واحدة لكل الكارنيهات من قدام، وواحدة لكل الكارنيهات من الظهر.',
+    checks:[{id:'badges_clear', q:'كل الكارنيهات واضحة ومقروءة؟'}] },
+
+  /* ---------- Kit ---------- */
+  { id:'site_ext', folder:'Kit', title:'طفاية الموقع - 4 صور', min:4, max:4,
+    shoot:'1- بدن الطفاية  2- مؤشر الطفاية  3- تيلة الامان  4- تاريخ الانتاج',
+    rule:'طفاية الموقع لازم تكون BAVARIA. المؤشر لازم يكون في الأخضر. تاريخ الإنتاج مش أقدم من 5 سنين.',
+    checks:[
+      {id:'site_ext_brand', q:'مكتوب على الطفاية BAVARIA؟'},
+      {id:'site_ext_green', q:'المؤشر في المنطقة الخضراء؟'},
+      {id:'site_ext_date', q:'تاريخ الإنتاج مقروء ومش أقدم من 5 سنين؟'}
+    ] },
+  { id:'site_firstaid', folder:'Kit', title:'شنطة إسعافات الموقع', min:1, max:3,
+    shoot:'صورة للشنطة مفتوحة تبين المحتوى.',
+    checks:[{id:'firstaid_full', q:'محتويات الإسعافات كاملة؟'}] },
+
+  /* ---------- PPE ---------- */
+  { id:'ppe_group', folder:'PPE', title:'صورة مجمعة للعدة', min:2, max:2,
+    shoot:'صورتين لكل العدة: هارنس، حبال، كارابينر، أنكور، إلخ.' },
+  { id:'ppe_tags', folder:'PPE', title:'صور المعايره', min:1, max:40,
+    shoot:'تصوير كل تاريخ معايره لوحدها ولازم التاريخ يبان.',
+    rule:'أي تاج مش مقروء = غير واضح، أعيد تصويره. التاج اللي EXP بتاعه قرب يخلص بيتكتب في المراجعة.',
+    checks:[
+      {id:'tags_ins', q:'كل تاج فيه تاريخ INS ظاهر؟'},
+      {id:'tags_exp', q:'كل تاج فيه EXP ولسه ساري؟'},
+      {id:'tags_sn', q:'كل تاج فيه SN واضح؟'}
+    ] },
+
+  /* ---------- Risk ---------- */
+  { id:'toolbox', folder:'Risk', title:'TBT - صورة المحاضرة', min:1, max:1,
+    shoot:'صورة المحاضرة (TBT) موضح بها الأشخاص بالموقع بكامل مهماتها الشخصية.' },
+  { id:'tbt_paper', folder:'Risk', title:'TBT - صورة ورقة TBT', min:1, max:1,
+    shoot:'صورة ورقة ال TBT نفسها (الأسماء والتوقيعات) واضحة ومقروءة.' },
+  { id:'driver_eval', folder:'Risk', title:'تقييم السواق', min:1, max:2,
+    shoot:'ورقة تقييم السواق متعلمة.' },
+  { id:'vehicle_check', folder:'Risk', title:'فحص العربية', min:1, max:2,
+    shoot:'ورقة فحص العربية متعلمة.' },
+  { id:'f100', folder:'Risk', title:'Check List', min:4, max:4,
+    shoot:'تصوير 3 ورق التشيك ليست كاملين متعلم عليهم + ورقة ال TBT معاهم.',
+    rule:'أي بند Not Comply لازم يكون متشروح في ورق الريسك. جدول المخالفات لو فاضي مش مشكلة لو الشرح في الريسك.',
+    checks:[
+      {id:'f100_explained', q:'أي بند Not Comply متشروح في ورق الريسك؟'},
+      {id:'tb_id', q:'الرقم القومي مكتوب لكل اسم في ورقة ال TBT؟'},
+      {id:'tb_date', q:'التاريخ مكتوب لكل سطر في ورقة ال TBT؟'}
+    ] },
+
+  /* ---------- Site ---------- */
+  { id:'site_photos', folder:'Site', title:'صور الموقع', min:4, max:10,
+    shoot:'صورة بانوراما من خارج الموقع باين فيها الموقع بالكامل، وتصوير 4 زوايا مختلفة من داخل الموقع.',
+    rule:'أي خطر ظاهر في الصور لازم يكون متسجل في ورق الريسك. لو مش في أول 3 ورقات، يتكتب بخط اليد في الرابعة.',
+    checks:[{id:'site_hazards', q:'أي خطر ظاهر في الصور متسجل في الريسك؟'}] },
+
+  /* ---------- Work ---------- */
+  { id:'wah', folder:'Work', title:'شغل على ارتفاعات', min:1, max:25,
+    shoot:'نقطتين تأمين، الدابل لانيارد أعلى من الفني، حبل النص مربوط، خوذة بدقن، جوانتي، وفرملة حبل لو Palm tree.',
+    nowork:['لا يوجد عمل على ارتفاعات'],
+    checks:[
+      {id:'wah_lanyard', q:'الدابل لانيارد أعلى من الفني؟'},
+      {id:'wah_ppe', q:'الخوذة بدقن والجوانتي موجودين؟'}
+    ] },
+  { id:'lifting', folder:'Work', title:'الرفع اليدوي', min:1, max:25,
+    shoot:'حبلين، الرفع والسيفتي منفصلين، سلينجة وفرملة، والناس بتشد الحبال بخوذة وجوانتي.',
+    nowork:['لا يوجد عمل بالرفع اليدوي'],
+    checks:[{id:'lift_two', q:'الرفع والسيفتي على حبلين منفصلين؟'}] },
+  { id:'welding', folder:'Work', title:'العمل باللحامات أو الصاروخ', min:6, max:12,
+    shoot:'مطلوب تصوير المهمات الشخصية: المريلة، الجوانتي، وش اللحام، وتصوير ماكينة اللحام.',
+    nowork:['لا يوجد عمل باللحامات', 'لا يوجد عمل بالصاروخ'] }
+];
+
+/* ---------------- state ---------------- */
+var state = {
+  screen: 'home',
+  stepId: null,
+  meta: { siteName:'', siteCode:'', type:'RT', section:'Civil', date:'', engineer:'', team:'', officer:'', driver:'', plate:'', gov:'', activity:'', contractor:'' },
+  checks: {},
+  notes: {},
+  skip: {},         // {stepId:[{label, ts}]} بنود "لا يوجد عمل"
+  globalNote: '',
+  shots: [],        // {id, stepId, name, folder, blob, ts, size, type}
+  preview: null,     // {url, ts, stepId}
+  reject: null,      // {warn, stepId}
+  storage: 'memory',
+  uploaded: false,
+  sentAt: 0,        // وقت آخر إرسال ناجح لتقرير الإكسل
+  sending: false,
+  sendErr: '',
+  pending: null,     // تقرير مستني الشبكة (بيتبعت لوحده)
+  sendMsg: '',
+  sendPct: 0,
+  code: '',
+  codeErr: false,
+  needUpdate: false,   // السيرفر رفض طريقة المصادقة القديمة: النسخة قديمة
+  risk: null,
+  matrix: { q:'', grp:'all', contr:'', nid:false },
+  ppe: { q:'', grp:'all', exp:'all', limit:40 }
+};
+var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
+var APP_VER = '37';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
+
+/* الباكدج الشغال والباكدجات المقفولة.
+   الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
+   بمعرّفات صوره، فإقفال باكدج ما بيمسحش أي صورة ولا بياخد مساحة زيادة. */
+var pkgState = { id: '', shotIds: [] };
+var archives = [];
+
+var $app = document.getElementById('app');
+var $topstat = document.getElementById('topstat');
+var $tabbar = document.getElementById('tabbar');
+var $cam = document.getElementById('cam');
+var $overlay = document.getElementById('overlay');
+var $toast = document.getElementById('toast');
+
+/* ---------------- storage ---------------- */
+var DB_NAME = 'hoi-safety-pkg', DB_VER = 1;
+var db = null;
+
+function openDB() {
+  return new Promise(function (resolve) {
+    try {
+      if (!window.indexedDB) return resolve(false);
+      var req = indexedDB.open(DB_NAME, DB_VER);
+      req.onupgradeneeded = function () {
+        var d = req.result;
+        if (!d.objectStoreNames.contains('shots')) {
+          var s = d.createObjectStore('shots', { keyPath: 'id' });
+          s.createIndex('stepId', 'stepId');
+        }
+        if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
+      };
+      req.onsuccess = function () { db = req.result; resolve(true); };
+      req.onerror = function () { resolve(false); };
+      req.onblocked = function () { resolve(false); };
+      setTimeout(function () { if (!db) resolve(false); }, 2500);
+    } catch (e) { resolve(false); }
+  });
+}
+function idbPut(store, val, key) {
+  return new Promise(function (res) {
+    if (!db) return res(false);
+    try {
+      var tx = db.transaction(store, 'readwrite');
+      var os = tx.objectStore(store);
+      if (key === undefined) os.put(val); else os.put(val, key);
+      tx.oncomplete = function () { res(true); };
+      tx.onerror = function () { res(false); };
+    } catch (e) { res(false); }
+  });
+}
+function idbDel(store, key) {
+  return new Promise(function (res) {
+    if (!db) return res(false);
+    try {
+      var tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).delete(key);
+      tx.oncomplete = function () { res(true); };
+      tx.onerror = function () { res(false); };
+    } catch (e) { res(false); }
+  });
+}
+function idbGetAll(store) {
+  return new Promise(function (res) {
+    if (!db) return res([]);
+    try {
+      var tx = db.transaction(store, 'readonly');
+      var r = tx.objectStore(store).getAll();
+      r.onsuccess = function () { res(r.result || []); };
+      r.onerror = function () { res([]); };
+    } catch (e) { res([]); }
+  });
+}
+function idbGet(store, key) {
+  return new Promise(function (res) {
+    if (!db) return res(null);
+    try {
+      var tx = db.transaction(store, 'readonly');
+      var r = tx.objectStore(store).get(key);
+      r.onsuccess = function () { res(r.result === undefined ? null : r.result); };
+      r.onerror = function () { res(null); };
+    } catch (e) { res(null); }
+  });
+}
+function idbClear(store) {
+  return new Promise(function (res) {
+    if (!db) return res(false);
+    try {
+      var tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).clear();
+      tx.oncomplete = function () { res(true); };
+      tx.onerror = function () { res(false); };
+    } catch (e) { res(false); }
+  });
+}
+
+async function persistKV() {
+  if (!db) return;
+  await idbPut('kv', { meta: state.meta, checks: state.checks, notes: state.notes, skip: state.skip, globalNote: state.globalNote, risk: state.risk }, 'state');
+}
+
+/* ---------------- الباكدج: قائمة صوره وإقفاله ---------------- */
+function newPkgId() {
+  return 'pk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+}
+function persistPkg() {
+  if (db) idbPut('kv', { id: pkgState.id, shotIds: pkgState.shotIds }, 'pkg');
+}
+function persistArchives() {
+  if (db) idbPut('kv', archives, 'archives');
+}
+function rememberShot(id) {
+  if (pkgState.shotIds.indexOf(id) < 0) pkgState.shotIds.push(id);
+  persistPkg();
+}
+function forgetShot(id) {
+  var i = pkgState.shotIds.indexOf(id);
+  if (i >= 0) { pkgState.shotIds.splice(i, 1); persistPkg(); }
+}
+
+/* بيقفل الباكدج الحالي ويحفظه في الباكدجات السابقة، وبعدين يفتح باكدج جديد فاضي */
+async function finishPackage(reason) {
+  await settlePending();
+  var pkg = null;
+  if (state.shots.length) {
+    var started = state.shots.reduce(function (m, s) { return m && m < s.ts ? m : s.ts; }, state.shots[0].ts);
+    pkg = {
+      id: pkgState.id,
+      folder: pkgFolderName(),
+      startedAt: started,
+      finishedAt: Date.now(),
+      sentAt: reason === 'sent' ? Date.now() : 0,
+      meta: JSON.parse(JSON.stringify(state.meta)),
+      checks: JSON.parse(JSON.stringify(state.checks)),
+      notes: JSON.parse(JSON.stringify(state.notes)),
+      skip: JSON.parse(JSON.stringify(state.skip)),
+      globalNote: state.globalNote,
+      risk: JSON.parse(JSON.stringify(riskEnsure())),
+      shotIds: pkgState.shotIds.slice(),
+      count: state.shots.length
+    };
+    archives = archives.filter(function (a) { return a.id !== pkg.id; });
+    archives.unshift(pkg);
+    await persistArchives();
+  }
+  state.shots.forEach(function (s) { if (s.url && s.url.indexOf('blob:') === 0) URL.revokeObjectURL(s.url); });
+  state.shots = [];
+  state.checks = {}; state.notes = {}; state.skip = {}; state.globalNote = '';
+  state.risk = riskNew(); riskSyncSteps();
+  state.preview = null; state.reject = null;
+  /* مسؤول السلامة بيفضل زي ما هو: نفس الشخص على نفس التليفون */
+  state.meta = { siteName:'', siteCode:'', type:'RT', section:'Civil', date: todayISO(), engineer:'', team:'', officer: state.meta.officer || '', driver:'', plate:'', gov:'', activity:'', contractor:'' };
+  exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
+  state.uploaded = false; state.sentAt = 0; state.sending = false; state.sendErr = '';
+  pkgState = { id: newPkgId(), shotIds: [] };
+  await persistKV();
+  persistPkg();
+  state.screen = 'start';
+  render();
+  return pkg;
+}
+
+/* يرجّع باكدج مقفول للشغل تاني، ومعاه صوره وختمه */
+async function restorePackage(i) {
+  var a = archives[i];
+  if (!a) return;
+  if (pkgState.shotIds.length) await finishPackage('switched');
+  archives = archives.filter(function (x) { return x.id !== a.id; });
+  await persistArchives();
+  pkgState = { id: a.id, shotIds: a.shotIds.slice() };
+  persistPkg();
+  var all = db ? await idbGetAll('shots') : [];
+  var byId = {};
+  (all || []).forEach(function (s) { byId[s.id] = s; });
+  state.shots = a.shotIds.map(function (id) { return byId[id]; }).filter(function (s) { return s && s.blob; });
+  state.shots.sort(function (x, y) { return x.ts - y.ts; });
+  state.shots.forEach(function (s) { s.url = s.thumb || URL.createObjectURL(s.blob); });
+  state.meta = Object.assign({}, state.meta, a.meta);
+  state.checks = a.checks || {}; state.notes = a.notes || {}; state.skip = a.skip || {}; state.globalNote = a.globalNote || '';
+  state.risk = a.risk || Object.assign(riskNew(), { legacy: true }); riskSyncSteps();
+  state.sentAt = a.sentAt || 0; state.sending = false; state.sendErr = ''; state.uploaded = false;
+  state.preview = null; state.reject = null;
+  exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
+  await persistKV();
+  state.screen = 'export';
+  render();
+  toast('الباكدج رجع زي ما كان');
+}
+
+function viewArchive() {
+  var html = '<h1>الباكدجات السابقة</h1>';
+  if (!archives.length) {
+    html += '<div class="empty">مفيش باكدجات مقفولة لسه</div>';
+  } else {
+    html += '<p class="sub">دي الباكدجات اللي اتقفلت. صورها وأصلها محفوظين على التليفون.</p>';
+    archives.forEach(function (a, i) {
+      html += '<div class="card"><b>' + esc(a.folder) + '</b>' +
+        '<p class="sub">' + a.count + ' صورة · اتقفل ' + esc(Helpers.stampText(a.finishedAt)) +
+        (a.sentAt ? ' · التقرير اتبعت' : '') + '</p>' +
+        '<div class="btn-row"><button type="button" class="btn secondary" data-act="restore-pkg" data-i="' + i + '">افتح الباكدج ده تاني</button></div></div>';
+    });
+  }
+  return html;
+}
+
+/* ---------------- helpers ---------------- */
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
+  });
+}
+function stepById(id) {
+  for (var i = 0; i < STEPS.length; i++) if (STEPS[i].id === id) return STEPS[i];
+  return null;
+}
+function shotsFor(id) {
+  return state.shots.filter(function (s) { return s.stepId === id; });
+}
+function countFor(id) { return shotsFor(id).length; }
+function skipFor(id) { return state.skip[id] || []; }
+function stepDone(st) { return countFor(st.id) >= st.min || skipFor(st.id).length > 0; }
+function missingSteps() { return STEPS.filter(function (st) { return !stepDone(st); }); }
+function doneSteps() { return STEPS.filter(stepDone).length; }
+function todayISO() {
+  var d = new Date();
+  var m = String(d.getMonth() + 1).padStart(2, '0');
+  var day = String(d.getDate()).padStart(2, '0');
+  return d.getFullYear() + '-' + m + '-' + day;
+}
+function fmtDate(iso) {
+  if (!iso) return '';
+  var p = iso.split('-');
+  if (p.length !== 3) return iso;
+  return p[2] + '-' + p[1] + '-' + p[0];
+}
+function fmtTime(ts) {
+  var d = new Date(ts);
+  var hh = String(d.getHours()).padStart(2, '0');
+  var mm = String(d.getMinutes()).padStart(2, '0');
+  return hh + ':' + mm;
+}
+function fmtSize(b) {
+  if (b > 1048576) return (b / 1048576).toFixed(1) + ' MB';
+  if (b > 1024) return Math.round(b / 1024) + ' KB';
+  return b + ' B';
+}
+function toast(msg) {
+  $toast.textContent = msg;
+  $toast.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(function () { $toast.hidden = true; }, 2600);
+}
+function pkgFolderName() {
+  var code = (state.meta.siteName || '').trim() || 'بدون رقم';
+  var type = (state.meta.section || 'Civil').trim();
+  var date = fmtDate(state.meta.date || todayISO());
+  return (code + '  ' + type + '  ' + date).replace(/[\\/:*?"<>|]/g, '-');
+}
+
+/* ---------------- render ---------------- */
+/* تحديث الماتريكس في الخلفية: من غير ما يمسح أو يعطّل حاجة، ومبيرسمش الشاشة لو بيكتب أو في خطوة تصوير */
+var _mxQuiet = false, _mxStartTried = false;
+function mxNeedsSync() {
+  var d = DATA.matrix;
+  if (!d || !d.records || !d.records.length) return true;
+  return !d.records.some(function (r) { return r.group === 'Drivers' || r.group === 'Cars'; });
+}
+function quietRefresh() {
+  if (_mxQuiet || !CONFIG.dataUrl || !state.code || navigator.onLine === false) return;
+  _mxQuiet = true;
+  refreshData('matrix').then(function (ok) {
+    _mxQuiet = false;
+    if (!ok) return;
+    var a = document.activeElement;
+    var typing = a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName);
+    if (state.screen === 'home' || state.screen === 'matrix' || (state.screen === 'start' && !typing)) render();
+  }, function () { _mxQuiet = false; });
+}
+function render() {
+  if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !riskComplete()) { state.screen = 'risk'; toast('كمّل تقييم المخاطر الأول: كل البنود إجبارية'); }
+  if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !f99Complete()) { state.screen = 'f99'; toast('كمّل خطة الطوارئ F99 الأول: إلزامية'); }
+  if (state.screen === 'start' && !_mxStartTried && mxNeedsSync()) { _mxStartTried = true; setTimeout(quietRefresh, 0); }
+  var html = '';
+  if (state.screen === 'home') html = viewHome();
+  else if (state.screen === 'matrix') html = viewMatrix();
+  else if (state.screen === 'ppe') html = viewPPE();
+  else if (state.screen === 'start') html = viewStart();
+  else if (state.screen === 'risk') html = viewRisk();
+  else if (state.screen === 'f99') html = viewF99();
+  else if (state.screen === 'f99s') html = viewSketch();
+  else if (state.screen === 'steps') html = viewSteps();
+  else if (state.screen === 'step') html = viewStep();
+  else if (state.screen === 'export') html = viewExport();
+  else if (state.screen === 'report') html = viewReport();
+  else if (state.screen === 'archive') html = viewArchive();
+  else if (state.screen === 'track') html = window.TRACK ? window.TRACK.html() : '';
+  if (state.storage === 'memory' && state.screen !== 'home') {
+    html = '<div class="issue bad" style="margin:8px 0"><b>التخزين المؤقت بس</b>الصور هتضيع لو قفلت التطبيق. متقفلش التطبيق قبل ما تجهّز الباكدج.</div>' + html;
+  }
+  $app.innerHTML = html;
+  if (window.TRACK) { if (state.screen === 'track') window.TRACK.mount(); else window.TRACK.leave(); }
+  $overlay.innerHTML = overlayHtml();
+  if (state.screen === 'step') {
+    $cam.setAttribute('data-step', state.stepId);
+  }
+  renderTop();
+  renderTabs();
+  window.scrollTo(0, 0);
+  if (state.screen === 'risk') riskAfterRender();
+  if (state.screen === 'f99s') sketchAfterRender();
+  suspNotes();
+}
+
+function renderTop() {
+  var tb = document.querySelector('.topbar');
+  if (tb) tb.style.display = state.screen === 'home' ? 'none' : 'flex';
+  var n = state.shots.length;
+  var d = doneSteps();
+  var tbk = document.getElementById('topback');
+  if (tbk) tbk.style.display = ['start','risk','f99','f99s','steps','step','report','export','archive'].indexOf(state.screen) >= 0 ? '' : 'none';
+  if (['home','matrix','ppe','start','risk','f99','f99s'].indexOf(state.screen) >= 0) { $topstat.textContent = ''; return; }
+  $topstat.innerHTML = '<span class="mono">' + n + '</span> صورة · <span class="mono">' + d + '/' + STEPS.length + '</span> خطوة';
+}
+
+function renderTabs() {
+  var show = ['steps','step','report','export','archive'].indexOf(state.screen) >= 0;
+  $tabbar.style.display = show ? 'flex' : 'none';
+  var map = { steps:['steps','step'], report:['report'], export:['export','archive'] };
+  Array.prototype.forEach.call($tabbar.querySelectorAll('.tab'), function (b) {
+    var k = b.getAttribute('data-nav');
+    b.classList.toggle('active', map[k].indexOf(state.screen) >= 0);
+  });
+}
+
+/* القسم (Civil / Telecom) بيفلتر الفيلد تيم بالعمود Department؛ السواقين والعربيات مفيهمش Department فبتتفلتر بالمقاول بس */
+function mxDept(sec) { return sec === 'Civil' || sec === 'Telecom' ? sec : ''; }
+function mxEngineers(contr, dept) {
+  var out = [];
+  datasetFor('matrix').records.forEach(function (r) {
+    if (r.group !== 'Field team' && r.group !== 'Drivers') return;
+    if (dept && (r.group !== 'Field team' || r.dept !== dept)) return;
+    if (!/engineer|team leader|^t\.?\s?l\.?$/i.test(r.title || '')) return;
+    if (contr && normContr(r.contractor) !== contr) return;
+    out.push({ n: r.name, a: /active/i.test(r.status || '') });
+  });
+  /* مقاول من غير مهندس أو تيم ليدر شغّال: نضيف فريقه عشان القائمة متفضلش ناقصة */
+  var anyActive = out.some(function (o) { return o.a; });
+  out = out.map(function (o) { return o.n; });
+  if (!anyActive && contr) out = out.concat(mxTeamList(contr, dept));
+  return out.filter(function (v, i, a) { return v && a.indexOf(v) === i; }).sort();
+}
+/* توحيد أسماء المقاولين اللي جاية من الشيت (الشيت فيه MOON / CYCLE / Dam telecom / Smart Solution) */
+var CONTR_ALIASES = { 'cycle':'Cycle', 'moon':'Moon', 'zamzam':'Zamzam', 'dam telecom':'DAM Telecom',
+  'mobile radio':'Mobile Radio', 'upper telecom':'Upper Telecom', 'target':'Target',
+  'smart solution':'Smart Saluation', 'smart saluation':'Smart Saluation', 'in-house team':'In-House Team' };
+function normContr(v) {
+  var k = String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return CONTR_ALIASES[k] || String(v || '').trim();
+}
+function mxNameList(grp, contr, dept) {
+  var out = [];
+  datasetFor('matrix').records.forEach(function (r) {
+    if (r.group !== grp) return;
+    if (dept && grp === 'Field team' && r.dept !== dept) return;
+    if (contr && normContr(r.contractor) !== contr) return;
+    if (r.name) out.push(r.name);
+  });
+  return out.filter(function (v, i, a) { return a.indexOf(v) === i; }).sort(function (a, b) {
+    a = a.toLowerCase(); b = b.toLowerCase(); return a < b ? -1 : a > b ? 1 : 0;
+  });
+}
+function mxTeamList(contr, dept) { return mxNameList('Field team', contr || '', dept || ''); }
+function mxDriverList(contr) { return mxNameList('Drivers', contr || ''); }
+function mxPlateList(contr) {
+  var out = [];
+  datasetFor('matrix').records.forEach(function (r) {
+    if (r.group !== 'Cars') return;
+    if (contr && normContr(r.contractor) !== contr) return;
+    if (r.plate) out.push(r.plate);
+  });
+  return out.filter(function (v, i, a) { return a.indexOf(v) === i; }).sort();
+}
+/* الموقوفين بيظهروا في القوائم بعلامة، واختيارهم بيطلّع تنبيه بس ويكمّل عادي */
+function mxIsSusp(groups, key) {
+  if (!key) return false;
+  return datasetFor('matrix').records.some(function (r) {
+    if (groups.indexOf(r.group) < 0) return false;
+    if ((r.group === 'Cars' ? r.plate : r.name) !== key) return false;
+    return !/active/i.test(r.status || '');
+  });
+}
+var MX_G_PERSON = ['Field team', 'Drivers'];
+function suspLabel(n, groups) { return n + (mxIsSusp(groups, n) ? ' (موقوف)' : ''); }
+var _suspWarned = {};
+/* أسماء الفريق: اللي اتضافوا + الاسم المختار في القايمة قبل ما يتضاف */
+function teamPending() {
+  var l = teamList().slice();
+  var sel = document.getElementById('f_team_add');
+  if (sel && sel.value && l.indexOf(sel.value) < 0) l.push(sel.value);
+  return l;
+}
+function suspNotes() {
+  if (state.screen !== 'start') return;
+  var m = state.meta;
+  var items = [
+    ['engineer', 'اسم المهندس أو التيم ليدر', m.engineer ? [m.engineer] : [], MX_G_PERSON],
+    ['team', 'أسماء الفريق', teamPending(), ['Field team']],
+    ['driver', 'اسم السواق', m.driver ? [m.driver] : [], ['Drivers']],
+    ['plate', 'رقم اللوحة', m.plate ? [m.plate] : [], ['Cars']]
+  ];
+  var fresh = [];
+  var nowBad = {};
+  items.forEach(function (it) {
+    var el = document.getElementById('w_' + it[0]);
+    var bad = it[2].filter(function (n) { return mxIsSusp(it[3], n); });
+    if (el) {
+      if (bad.length) {
+        el.style.display = '';
+        el.innerHTML = '<b>تنبيه: ' + (it[0] === 'plate' ? 'العربية دي موقوفة' : (bad.length > 1 ? 'دول موقوفين' : 'الشخص ده موقوف')) + '</b>' + bad.map(esc).join('، ') + ' (تقدر تكمل عادي)';
+      } else { el.style.display = 'none'; el.innerHTML = ''; }
+    }
+    bad.forEach(function (n) {
+      var k = it[0] + '|' + n;
+      nowBad[k] = 1;
+      if (!_suspWarned[k]) { _suspWarned[k] = 1; fresh.push(n); }
+    });
+  });
+  Object.keys(_suspWarned).forEach(function (k) { if (!nowBad[k]) delete _suspWarned[k]; });
+  if (fresh.length) toast('تنبيه: ' + fresh.join('، ') + ' موقوف - تقدر تكمل عادي');
+}
+function mxSafetyList() {
+  var recs = datasetFor('matrix').records;
+  var out = [];
+  recs.forEach(function (r) { if (r.group === 'Safety team' && /^\s*(safety\s+)?officer\s*$/i.test(r.title || '') && r.name) out.push(r.name); });
+  if (!out.length) return [];
+  return out.filter(function (v, i, a) { return a.indexOf(v) === i; })
+    .sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0; });
+}
+function teamList() {
+  return (state.meta.team || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+}
+function viewStart() {
+  var m = state.meta;
+  var eng = mxEngineers(m.contractor || '', mxDept(m.section));
+  if (m.engineer && eng.indexOf(m.engineer) < 0) eng = [m.engineer].concat(eng);
+  var team = mxTeamList(m.contractor || '', mxDept(m.section));
+  var drvs = mxDriverList(m.contractor || '');
+  if (m.driver && drvs.length && drvs.indexOf(m.driver) < 0) drvs = [m.driver].concat(drvs);
+  var plts = mxPlateList(m.contractor || '');
+  if (m.plate && plts.length && plts.indexOf(m.plate) < 0) plts = [m.plate].concat(plts);
+  var safe = mxSafetyList();
+  if (m.officer && safe.length && safe.indexOf(m.officer) < 0) safe = [m.officer].concat(safe);
+  var picked = teamList();
+  var teamChips = picked.length
+    ? '<div class="chips">' + picked.map(function (n, i) {
+        return '<span class="chip">' + esc(suspLabel(n, ['Field team'])) + '<button type="button" data-act="team-del" data-i="' + i + '" aria-label="شيل">×</button></span>';
+      }).join('') + '</div>'
+    : '';
+  return '' +
+    '<div class="splash">' +
+      '<div class="splash-logo"><img src="icons/logo.png" alt="HOI MEA"></div>' +
+      '<div class="splash-title">HOIMEA Report</div>' +
+    '</div>' +
+    '<div class="card">' +
+      '<div class="row2">' +
+        '<div class="field"><label for="f_name">رقم الموقع</label>' +
+          '<input id="f_name" placeholder="مثال: 0094" value="' + esc(m.siteName) + '"></div>' +
+        '<div class="field"><label for="f_type">نوع الموقع</label>' +
+          '<select id="f_type">' + ['RT','GF','PT','Cow','RRD','GRD','Comuflag','Pole'].map(function (t) {
+            return '<option value="' + t + '"' + (m.type === t ? ' selected' : '') + '>' + t + '</option>';
+          }).join('') + '</select></div>' +
+      '</div>' +
+      '<div class="field"><label for="f_gov">المحافظة</label>' +
+        '<input id="f_gov" placeholder="مثال: القاهرة" value="' + esc(m.gov || '') + '"></div>' +
+      '<div class="field"><label for="f_section">القسم</label>' +
+        '<select id="f_section">' + ['Civil','Telecom'].map(function (t) {
+          return '<option value="' + t + '"' + ((m.section || 'Civil') === t ? ' selected' : '') + '>' + t + '</option>';
+        }).join('') + '</select></div>' +
+      '<div class="field"><label for="f_act">النشاط اللي بيتم في الموقع</label>' +
+        '<select id="f_act">' + actOptions(m.section || 'Civil', m.activity || '') + '</select>' +
+        '<input id="f_act_other" placeholder="اكتب النشاط" style="margin-top:8px;' + (actIsOther(m.section || 'Civil', m.activity || '') ? '' : 'display:none;') + '" value="' + esc(actIsOther(m.section || 'Civil', m.activity || '') ? m.activity : '') + '"></div>' +
+      '<div class="field"><label for="f_contr">المقاول</label>' +
+        '<select id="f_contr">' + contrOptions(m.section || 'Civil', m.contractor || '') + '</select></div>' +
+      '<div class="field"><label for="f_date">التاريخ</label>' +
+        '<input id="f_date" type="date" value="' + esc(m.date || todayISO()) + '"></div>' +
+      '<div class="field"><label for="f_engineer">اسم المهندس أو التيم ليدر</label>' +
+        (eng.length
+          ? '<select id="f_engineer"><option value="">اختار الاسم</option>' + eng.map(function (n) {
+              return '<option value="' + esc(n) + '"' + (m.engineer === n ? ' selected' : '') + '>' + esc(suspLabel(n, MX_G_PERSON)) + '</option>';
+            }).join('') + '</select>'
+          : '<input id="f_engineer" placeholder="الاسم" value="' + esc(m.engineer) + '">') +
+        '<div class="issue bad" id="w_engineer" style="display:none;margin-top:8px"></div>' +
+      '</div>' +
+      '<div class="field"><label for="f_team_add">أسماء الفريق الموجود بالموقع</label>' +
+        (team.length
+          ? '<div class="row2" style="grid-template-columns:1fr auto"><select id="f_team_add"><option value="">اختار اسم</option>' +
+              team.map(function (n) { return '<option value="' + esc(n) + '">' + esc(suspLabel(n, ['Field team'])) + '</option>'; }).join('') +
+            '</select><button type="button" class="btn secondary" style="margin:0" data-act="team-add">أضف</button></div>'
+          : '<input id="f_team" placeholder="اسم في كل سطر" value="' + esc(m.team) + '">') +
+        teamChips +
+        '<div class="issue bad" id="w_team" style="display:none;margin-top:8px"></div>' +
+      '</div>' +
+      '<div class="field"><label for="f_officer">اسم مسؤول السلامة</label>' +
+        (safe.length
+          ? '<select id="f_officer"><option value="">اختار الاسم</option>' + safe.map(function (n) {
+              return '<option value="' + esc(n) + '"' + (m.officer === n ? ' selected' : '') + '>' + esc(n) + '</option>';
+            }).join('') + '</select>'
+          : '<input id="f_officer" placeholder="الاسم" value="' + esc(m.officer) + '">') +
+      '</div>' +
+      '<div class="row2">' +
+        '<div class="field"><label for="f_driver">اسم السواق</label>' +
+          (drvs.length
+            ? '<select id="f_driver"><option value="">اختار السواق</option>' + drvs.map(function (n) {
+                return '<option value="' + esc(n) + '"' + (m.driver === n ? ' selected' : '') + '>' + esc(suspLabel(n, ['Drivers'])) + '</option>';
+              }).join('') + '</select>'
+            : '<input id="f_driver" placeholder="الاسم" value="' + esc(m.driver) + '">') +
+        '</div>' +
+        '<div class="field"><label for="f_plate">رقم اللوحة</label>' +
+          (plts.length
+            ? '<select id="f_plate"><option value="">اختار اللوحة</option>' + plts.map(function (n) {
+                return '<option value="' + esc(n) + '"' + (m.plate === n ? ' selected' : '') + '>' + esc(suspLabel(n, ['Cars'])) + '</option>';
+              }).join('') + '</select>'
+            : '<input id="f_plate" placeholder="ف س ن 2358" value="' + esc(m.plate) + '">') +
+        '</div>' +
+      '</div>' +
+      '<div class="issue bad" id="w_driver" style="display:none;margin-top:8px"></div>' +
+      '<div class="issue bad" id="w_plate" style="display:none;margin-top:8px"></div>' +
+    '</div>' +
+    '<div class="btn-row"><button type="button" class="btn" data-act="begin">ابدأ الباكدج</button></div>' +
+    (state.shots.length ? '<div class="btn-row"><button type="button" class="btn secondary" data-act="resume">كمّل الباكدج اللي شغال (' + state.shots.length + ' صورة)</button></div>' : '') +
+    '<p class="sub" style="margin-top:16px">لو قفلت الصفحة أو الموبايل قفل، الصور اللي خدتها بتفضل محفوظة على التليفون وتقدر تكمل.</p>';
+}
+
+function viewSteps() {
+  var html = '';
+  var miss = missingSteps().length;
+  html += '<h1>الخطوات</h1>';
+  html += '<div class="progress"><i style="width:' + Math.round(doneSteps() / STEPS.length * 100) + '%"></i></div>';
+  html += '<p class="sub">' + doneSteps() + ' من ' + STEPS.length + ' خطوة خلصت' + (miss ? ' · ناقص ' + miss : ' · كله تمام') + '</p>';
+  html += '<div class="btn-row"><button type="button" class="btn secondary" data-act="open-risk">تقييم المخاطر</button></div><div class="btn-row"><button type="button" class="btn secondary" data-act="open-f99">خطة طوارئ الموقع F99</button></div>';
+
+  FOLDERS.forEach(function (f) {
+    var steps = STEPS.filter(function (s) { return s.folder === f; });
+    if (!steps.length) return;
+    var c = steps.reduce(function (a, s) { return a + countFor(s.id); }, 0);
+    html += '<div class="folder-head"><h2>' + f + '</h2><span class="fc">' + c + ' صورة</span></div>';
+    steps.forEach(function (st) {
+      var n = countFor(st.id);
+      var sk = skipFor(st.id);
+      var cls = (n >= st.min || sk.length) ? 'done' : (n > 0 ? 'partial missing' : 'missing');
+      var hint = sk.length ? sk.map(function (k) { return k.label; }).join(' · ')
+        : (n >= st.min ? 'خلصت' : (n ? 'ناقص ' + (st.min - n) : 'لسه مبدأناش'));
+      html += '<button type="button" class="step ' + cls + '" data-act="open-step" data-step="' + st.id + '">' +
+        '<span class="badge">' + (sk.length ? 'لا يوجد عمل' : n + '/' + st.min) + '</span>' +
+        '<span class="st-main"><span class="st-title">' + esc(st.title) + '</span>' +
+        '<span class="st-hint">' + esc(hint) + '</span></span>' +
+        '</button>';
+    });
+  });
+  html += '<div class="btn-row" style="margin-top:20px"><button type="button" class="btn" data-nav="export">جهّز الباكدج</button></div>';
+  return html;
+}
+
+function viewStep() {
+  var st = stepById(state.stepId);
+  if (!st) return '<p>خطوة غير موجودة</p>';
+  var shots = shotsFor(st.id);
+  var n = shots.length;
+  var ck = state.checks[st.id] || {};
+  var skipped = skipFor(st.id);
+  var html = '';
+  html += '<button type="button" class="btn ghost" data-nav="steps" style="min-height:44px;margin-bottom:10px">→ كل الخطوات</button>';
+  html += '<p class="pill">' + st.folder + '</p> ' +
+          '<span class="pill ' + ((n >= st.min || skipped.length) ? '' : 'req') + '">' +
+          (skipped.length ? 'لا يوجد عمل' : (n >= st.min ? 'مكتمل' : 'مطلوب ' + st.min)) + '</span>';
+  html += '<h1>' + esc(st.title) + '</h1>';
+  html += '<div class="card"><b>صوّر إيه بالظبط</b><p>' + esc(st.shoot) + '</p>' +
+          '<p class="sub">المطلوب: ' + st.min + (st.max > st.min ? ' إلى ' + st.max : '') + ' صورة</p></div>';
+  if (st.rule) html += '<div class="rule"><b>القاعدة</b>' + esc(st.rule) + '</div>';
+
+  if (st.rkLinks && st.nowork) {
+    html += '<div class="card"><b>من تقييم المخاطر</b><p class="sub">لو البند خارج نطاق العمل، اختاره في تقييم المخاطر وهيتسجل هنا لوحده. ' + (skipped.length ? 'متسجل: ' + esc(skipped.map(function (k) { return k.label; }).join(' · ')) : 'البند ده مطلوب فيه صور.') + '</p><div class="btn-row"><button type="button" class="btn secondary" data-act="open-risk">افتح تقييم المخاطر</button></div></div>';
+  } else if (st.nowork && st.nowork.length) {
+    html += '<div class="card"><b>بند</b><p class="sub">لو الحالة دي مش موجودة في الموقع، دوس عليها ومش هتحتاج تصور الخطوة دي. البند بيتسجل في التقرير باسم مسؤول السلامة ووقت الإعلان.</p>';
+    st.nowork.forEach(function (label) {
+      var on = skipped.some(function (k) { return k.label === label; });
+      html += '<div class="btn-row"><button type="button" class="btn ' + (on ? '' : 'secondary') + '" data-act="nowork" data-step="' + st.id + '" data-label="' + esc(label) + '">' +
+        (on ? '✓ ' : '') + esc(label) + '</button></div>';
+    });
+    if (skipped.length) {
+      html += '<p class="sub">متسجل: ' + esc(skipped.map(function (k) { return k.label; }).join(' · ')) +
+        ' · ' + Helpers.stampText(skipped[0].ts) + '</p>';
+    }
+    html += '</div>';
+  }
+
+  var unclear = shots.filter(function (s) { return s.warn; });
+  if (unclear.length) {
+    html += '<div class="warnbar"><b>في ' + unclear.length + ' صورة مش واضحة</b>' +
+      'غالباً مهزوزة أو ضلمة. الأفضل تصورها تاني بدل ما تتحط في الباكدج.</div>';
+  }
+  if (n) {
+    html += '<div class="thumbs">';
+    shots.forEach(function (s) {
+      html += '<div class="thumb"><img src="' + (s.thumb || s.url) + '" alt="">' +
+        (s.warn ? '<span class="badge-warn">مش واضحة</span>' : '') +
+        '<button type="button" class="del" data-act="del-shot" data-id="' + s.id + '" aria-label="امسح">×</button></div>';
+    });
+    html += '</div>';
+  } else {
+    html += '<div class="empty">لسه مفيش صور في الخطوة دي</div>';
+  }
+
+  if (st.checks && st.checks.length) {
+    html += '<h2>تأكيد سريع</h2><div class="checks">';
+    st.checks.forEach(function (c) {
+      var v = ck[c.id];
+      html += '<div class="check ' + (v === false ? 'no' : '') + '">' +
+        '<span class="cq">' + esc(c.q) + '</span>' +
+        '<div class="seg">' +
+          '<button type="button" class="' + (v === true ? 'sel-ok' : '') + '" data-act="check-set" data-step="' + st.id + '" data-check="' + c.id + '" data-val="1">تمام</button>' +
+          '<button type="button" class="' + (v === false ? 'sel-bad' : '') + '" data-act="check-set" data-step="' + st.id + '" data-check="' + c.id + '" data-val="0">مشكلة</button>' +
+        '</div></div>';
+    });
+    html += '</div>';
+  }
+
+  html += '<div class="field" style="margin-top:14px"><label for="note">ملاحظة على الخطوة (اختياري)</label>' +
+    '<textarea id="note" data-note-step="' + st.id + '" placeholder="أي حاجة مش واضحة أو محتاجة متابعة">' + esc(state.notes[st.id] || '') + '</textarea></div>';
+
+  var nextId = nextStepId(st.id);
+  html += '<div class="capture-bar">' +
+    '<button type="button" class="btn" data-act="capture" data-step="' + st.id + '">📷 صوّر</button>' +
+    '<div class="btn-row">' +
+      '<button type="button" class="btn ghost" data-act="open-step" data-step="' + nextId + '">اللي بعدها ←</button>' +
+    '</div>' +
+    '</div>';
+  html += '<div style="height:190px"></div>';
+  return html;
+}
+
+function nextStepId(id) {
+  for (var i = 0; i < STEPS.length; i++) {
+    if (STEPS[i].id === id) return STEPS[Math.min(i + 1, STEPS.length - 1)].id;
+  }
+  return STEPS[0].id;
+}
+
+function viewReview() {
+  var miss = missingSteps();
+  var falseChecks = [];
+  STEPS.forEach(function (st) {
+    var ck = state.checks[st.id] || {};
+    (st.checks || []).forEach(function (c) {
+      if (ck[c.id] === false) falseChecks.push({ step: st, q: c.q });
+    });
+  });
+  var unanswered = [];
+  STEPS.forEach(function (st) {
+    var ck = state.checks[st.id] || {};
+    (st.checks || []).forEach(function (c) {
+      if (ck[c.id] === undefined && countFor(st.id) > 0) unanswered.push({ step: st, q: c.q });
+    });
+  });
+
+  var html = '<h1>المراجعة</h1>';
+  html += '<div class="stat-grid">' +
+    '<div class="stat"><div class="n">' + state.shots.length + '</div><div class="l">صورة</div></div>' +
+    '<div class="stat"><div class="n">' + doneSteps() + '/' + STEPS.length + '</div><div class="l">خطوة مكتملة</div></div>' +
+    '</div>';
+
+  if (!miss.length && !falseChecks.length && !unanswered.length) {
+    html += '<div class="issue ok"><b>الباكدج كامل</b>كل الخطوات المطلوبة فيها صور، وكل التأكيدات تمام. تقدر تجهّز الملف وتبعته.</div>';
+  }
+
+  if (miss.length) {
+    html += '<h2>خطوات ناقصة (' + miss.length + ')</h2>';
+    miss.forEach(function (st) {
+      var n = countFor(st.id);
+      html += '<div class="issue bad"><b>' + esc(st.folder) + ' - ' + esc(st.title) + '</b>' +
+        'فيها ' + n + ' من ' + st.min + ' صورة. ' +
+        '<button type="button" class="btn ghost" style="min-height:40px;margin-top:8px" data-act="open-step" data-step="' + st.id + '">افتح الخطوة</button></div>';
+    });
+  }
+
+  if (falseChecks.length) {
+    html += '<h2>تأكيدات فيها مشكلة (' + falseChecks.length + ')</h2>';
+    falseChecks.forEach(function (f) {
+      html += '<div class="issue bad"><b>' + esc(f.step.folder) + ' - ' + esc(f.step.title) + '</b>' + esc(f.q) +
+        '<div style="margin-top:6px">اتعلم عليها "لأ". لازم تتحل قبل ما الباكدج يتبعت، أو تتكتب في الملاحظات.</div>' +
+        '<button type="button" class="btn ghost" style="min-height:40px;margin-top:8px" data-act="open-step" data-step="' + f.step.id + '">افتح الخطوة</button></div>';
+    });
+  }
+
+  if (unanswered.length) {
+    html += '<h2>تأكيدات لسه متجاوبتش (' + unanswered.length + ')</h2>';
+    unanswered.forEach(function (f) {
+      html += '<div class="issue warn"><b>' + esc(f.step.folder) + ' - ' + esc(f.step.title) + '</b>' + esc(f.q) +
+        '<button type="button" class="btn ghost" style="min-height:40px;margin-top:8px" data-act="open-step" data-step="' + f.step.id + '">افتح الخطوة</button></div>';
+    });
+  }
+
+  html += '<div class="btn-row"><button type="button" class="btn" data-nav="export">جهّز الباكدج</button></div>';
+  return html;
+}
+
+function viewExport() {
+  var html = '<h1>الباكدج</h1>';
+  var folder = pkgFolderName();
+  html += '<div class="card"><b>اسم الفولدر</b><p class="mono ltr">' + esc(folder) + '</p>' +
+    '<p class="sub">' + state.shots.length + ' صورة في ' + FOLDERS.length + ' فولدر + INDEX.txt</p></div>';
+
+  /* ارسل التقرير: بيتبعت لوحده على السيرفر (إكسل خفيف بالصور جوّاه) من غير زيب */
+  if (CONFIG.uploadUrl) {
+    html += '<div class="card"><b>تقرير الإكسل</b>' +
+      '<p class="sub">ارسل لمسؤول السلامه</p>' +
+      '<div class="issue warn">سيتم ارسال التقرير وبدء باكدج جديد</div>' +
+      '<div class="btn-row"><button type="button" class="btn" style="font-size:17px" data-act="send-report"' +
+      (state.sending ? ' disabled' : '') + '>ارسل التقرير وابدء باكدج جديد</button></div>' +
+      (state.sending ? '<div class="issue"><b>بنبعت التقرير</b><span id="sendtxt">' + esc(state.sendMsg || 'بنجهّز التقرير...') + '</span><div class="progress" style="margin-top:8px"><i id="sendbar" style="width:' + (state.sendPct || 0) + '%"></i></div></div>' : '') +
+      (state.sentAt && !state.sending ? '<div class="issue ok"><b>اتبعث</b>تقرير الإكسل وصل في ' + esc(new Date(state.sentAt).toLocaleString('ar-EG')) + '</div>' : '') +
+      (state.pending && !state.sending ? '<div class="issue warn"><b>التقرير مستني الشبكة</b>محفوظ على التليفون، وهيبعت لوحده أول ما النت يرجع' +
+        (state.pending.tries ? ' (محاولات: ' + state.pending.tries + ')' : '') +
+        '<button type="button" class="btn ghost" style="min-height:36px;margin-top:6px" data-act="retry-send">ابعت دلوقتي</button></div>' : '') +
+      (state.sendErr && !state.sending ? '<div class="issue bad"><b>مش اتبعت</b>' + esc(state.sendErr) +
+        '<button type="button" class="btn ghost" style="min-height:36px;margin-top:6px" data-act="send-report">جرّب تاني</button></div>' : '') +
+      '</div>';
+  }
+
+  var miss = missingSteps().length;
+  if (miss) html += '<div class="issue warn"><b>لسه فيه ' + miss + ' خطوة ناقصة</b>لو جهزت الباكدج دلوقتي، النقص هيتكتب في INDEX.txt.</div>';
+
+  if (exportState.busy) {
+    html += '<div class="card"><b>بنجهّز الملف...</b><div class="progress"><i id="expbar" style="width:0"></i></div>' +
+      '<p class="sub" id="exptext">بنجهّز الملف...</p></div>';
+  } else if (exportState.blob) {
+    html += '<div class="card"><b>الملف جاهز</b>' +
+      '<p class="mono ltr">' + esc(exportState.name) + ' · ' + fmtSize(exportState.blob.size) + '</p>' +
+      '<div class="btn-row"><button type="button" class="btn" data-act="share">ابعته على واتساب</button></div>' +
+      '<div class="btn-row"><button type="button" class="btn secondary" data-act="download">نزّل الملف على التليفون</button></div>' +
+      (CONFIG.uploadUrl ? '<div class="btn-row"><button type="button" class="btn secondary" data-act="upload">ارفع الباكدج كامل على سيرفر الشركة</button></div>' : '') +
+      (state.uploaded ? '<div class="issue ok"><b>اترفع</b>الباكدج وصل على السيرفر.</div>' : '') +
+      (exportState.saving ? '<div class="card"><b>بنحفظ الملف على التليفون</b>' +
+        '<div class="progress"><i id="savebar" style="width:' + Math.round(exportState.saving.done / exportState.saving.total * 100) + '%"></i></div>' +
+        '<p class="sub" id="savetext">بنحفظ الملف ' + Math.round(exportState.saving.done / exportState.saving.total * 100) + '%</p></div>' : '') +
+      (exportState.savedPath ? '<div class="issue ok"><b>الملف اتحفظ على التليفون</b>' + esc(exportState.savedPath) + '</div>' : '') +
+      '<p class="sub">لو الواتساب مش بيتفتح، نزّل الملف وابعته من الواتساب عادي.</p></div>';
+  } else {
+    html += '<div class="btn-row"><button type="button" class="btn" data-act="build"' + (state.shots.length ? '' : ' disabled') + '>جهّز الملف</button></div>';
+    if (!state.shots.length) html += '<div class="empty">مفيش صور لسه</div>';
+  }
+
+  html += '<h2>ملاحظة عامة</h2>' +
+    '<div class="field"><textarea id="globalnote" placeholder="أي حاجة عايز تذكرها في التقرير">' + esc(state.globalNote) + '</textarea></div>';
+
+  html += '<h2>ابدأ باكدج جديد</h2>' +
+    '<div class="btn-row"><button type="button" class="btn ghost" data-act="reset">امسح كل حاجة وابدأ من الأول</button></div>';
+  if (archives.length) {
+    html += '<div class="btn-row"><button type="button" class="btn ghost" data-nav="archive">الباكدجات السابقة (' + archives.length + ')</button></div>';
+  }
+  return html;
+}
+
+/* ---------------- actions ---------------- */
+function bindEvents() {
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act],[data-nav]');
+    if (!t) return;
+    var nav = t.getAttribute('data-nav');
+    if (nav) {
+      if (nav === 'report-flow') { state.screen = state.shots.length ? 'steps' : 'start'; render(); return; }
+      if (nav === 'home') { state.screen = 'home'; render(); return; }
+      go(nav); return;
+    }
+    var act = t.getAttribute('data-act');
+    var stepId = t.getAttribute('data-step');
+    if (riskClick(act, t)) return;
+    if (act === 'begin') { saveMeta(); state.screen = !riskComplete() ? 'risk' : (!f99Complete() ? 'f99' : 'steps'); render(); }
+    else if (act === 'resume') { saveMeta(); state.screen = !riskComplete() ? 'risk' : (!f99Complete() ? 'f99' : 'steps'); render(); }
+    else if (act === 'open-step') { state.stepId = stepId; state.screen = 'step'; render(); }
+    else if (act === 'capture') { startCapture(stepId); }
+    else if (act === 'del-shot') { delShot(t.getAttribute('data-id')); }
+    else if (act === 'restore-pkg') { restorePackage(parseInt(t.getAttribute('data-i'), 10)); }
+    else if (act === 'nowork') {
+      var nwSid = t.getAttribute('data-step');
+      var nwLabel = t.getAttribute('data-label');
+      var cur = skipFor(nwSid).slice();
+      var at = -1;
+      for (var qi = 0; qi < cur.length; qi++) if (cur[qi].label === nwLabel) at = qi;
+      if (at >= 0) cur.splice(at, 1);
+      else cur.push({ label: nwLabel, ts: Date.now() });
+      if (cur.length) state.skip[nwSid] = cur; else delete state.skip[nwSid];
+      persistKV();
+      render();
+    }
+    else if (act === 'build') { doBuild(); }
+    else if (act === 'share') { doShare(); }
+    else if (act === 'download') { doDownload(); }
+    else if (act === 'upload') { doUpload(); }
+    else if (act === 'send-report') { doSendReport(); }
+    else if (act === 'retry-send') { retryQueuedSend(true); }
+    else if (act === 'reset') { doReset(); }
+    else if (act === 'check-set') {
+      var sid = t.getAttribute('data-step');
+      var cid = t.getAttribute('data-check');
+      var val = t.getAttribute('data-val') === '1';
+      state.checks[sid] = state.checks[sid] || {};
+      state.checks[sid][cid] = val;
+      persistKV();
+      render();
+    }
+    else if (act === 'print') { doPrint(); }
+    else if (act === 'excel') { doExcelShare(); }
+    else if (act === 'pdf') { doPdfShare(); }
+    else if (act === 'close-overlay') { revokePreviewUrl(); state.preview = null; state.reject = null; render(); }
+    else if (act === 'retake') {
+      var rsid = state.reject ? state.reject.stepId : state.stepId;
+      revokePreviewUrl(); state.reject = null; state.preview = null; render();
+      startCapture(rsid);
+    }
+    else if (act === 'print-share') { doPrintShare(); }
+    else if (act === 'code-set') { setOfficerCode(document.getElementById('codein')); }
+    else if (act === 'team-add') {
+      var sel = document.getElementById('f_team_add');
+      var nm = sel ? sel.value : '';
+      if (nm) {
+        var cur = teamList();
+        if (cur.indexOf(nm) < 0) cur.push(nm);
+        state.meta.team = cur.join(', ');
+        saveMeta();
+        render();
+      }
+    }
+    else if (act === 'team-del') {
+      var idx = parseInt(t.getAttribute('data-i'), 10);
+      var cur2 = teamList();
+      if (!isNaN(idx)) cur2.splice(idx, 1);
+      state.meta.team = cur2.join(', ');
+      saveMeta();
+      render();
+    }
+    else if (act === 'data-refresh') {
+      var rk = t.getAttribute('data-kind') || (state.screen === 'ppe' ? 'ppe' : 'matrix');
+      toast('بنحدّث البيانات...');
+      refreshData(rk).then(function (ok) {
+        toast(ok ? 'البيانات اتحدّثت' : 'مفيش نت - بنعرض المحفوظ');
+        render();
+      });
+    }
+    else if (act === 'mx-contr') { var cv = t.getAttribute('data-val'); state.matrix.contr = state.matrix.contr === cv ? '' : cv; render(); }
+    else if (act === 'mx-filter') { state.matrix.grp = t.getAttribute('data-val'); render(); }
+    else if (act === 'mx-nid') { state.matrix.nid = !state.matrix.nid; render(); }
+    else if (act === 'mx-lock') { state.code = ''; state.matrix.q = ''; state.ppe.q = ''; persistCode(); render(); }
+    else if (act === 'ppe-filter') {
+      var pv = t.getAttribute('data-val');
+      if (pv === 'bad' || pv === 'soon') { state.ppe.exp = (state.ppe.exp === pv ? 'all' : pv); }
+      else { state.ppe.grp = pv; }
+      state.ppe.limit = 40;
+      render();
+    }
+    else if (act === 'ppe-more') { state.ppe.limit += 40; renderPPEList(); }
+  });
+
+  document.addEventListener('change', function (e) {
+    var el = e.target;
+    if (el === $cam) {
+      var stepId = el.getAttribute('data-step');
+      var picked = Array.prototype.slice.call(el.files || []);
+      el.value = '';
+      addFiles(stepId, picked);
+      return;
+    }
+    if (el.matches('[data-act="check"]')) {
+      var sid = el.getAttribute('data-step');
+      var cid = el.getAttribute('data-check');
+      state.checks[sid] = state.checks[sid] || {};
+      state.checks[sid][cid] = el.checked;
+      persistKV();
+      render();
+      return;
+    }
+    if (el.id === 'f_section') {
+      var fa = document.getElementById('f_act');
+      if (fa) fa.innerHTML = actOptions(el.value || 'Civil', '');
+      var fo = document.getElementById('f_act_other');
+      if (fo) { fo.value = ''; fo.style.display = 'none'; }
+      var fc = document.getElementById('f_contr');
+      if (fc) fc.innerHTML = contrOptions(el.value || 'Civil', '');
+      saveMeta();
+      state.meta.driver = '';
+      state.meta.plate = '';
+      state.meta.team = '';
+      state.meta.engineer = '';
+      persistKV();
+      render();
+      return;
+    }
+    if (el.id === 'f_contr') {
+      saveMeta();
+      var nc = state.meta.contractor;
+      var nd = mxDriverList(nc), np = mxPlateList(nc), nt = mxTeamList(nc, mxDept(state.meta.section)), ne = mxEngineers(nc, mxDept(state.meta.section));
+      if (ne.length && state.meta.engineer && ne.indexOf(state.meta.engineer) < 0) state.meta.engineer = '';
+      if (nd.length && state.meta.driver && nd.indexOf(state.meta.driver) < 0) state.meta.driver = '';
+      if (np.length && state.meta.plate && np.indexOf(state.meta.plate) < 0) state.meta.plate = '';
+      if (nt.length) {
+        var kept = teamList().filter(function (n) { return nt.indexOf(n) >= 0; });
+        state.meta.team = kept.join(', ');
+      }
+      persistKV();
+      render();
+      return;
+    }
+    if (el.id === 'f_act') {
+      var fo2 = document.getElementById('f_act_other');
+      if (fo2) {
+        var other = el.value === ACT_OTHER;
+        fo2.style.display = other ? '' : 'none';
+        if (other) fo2.focus(); else fo2.value = '';
+      }
+      saveMeta();
+      return;
+    }
+    if (el.id === 'f_type' || el.id === 'f_date' || el.id === 'f_officer' ||
+        el.id === 'f_driver' || el.id === 'f_plate' || el.id === 'f_name' || el.id === 'f_engineer' || el.id === 'f_team' ||
+        el.id === 'f_gov' || el.id === 'f_act_other') {
+      saveMeta();
+    }
+  });
+
+  document.addEventListener('change', function () { setTimeout(suspNotes, 0); });
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (el.hasAttribute && el.hasAttribute('data-note-step')) {
+      state.notes[el.getAttribute('data-note-step')] = el.value;
+      clearTimeout(bindEvents._nt);
+      bindEvents._nt = setTimeout(persistKV, 500);
+    } else if (el.id === 'mxq') {
+      state.matrix.q = el.value;
+      renderMatrixList();
+    } else if (el.id === 'ppeq') {
+      state.ppe.q = el.value;
+      state.ppe.limit = 40;
+      renderPPEList();
+    } else if (el.id === 'globalnote') {
+      state.globalNote = el.value;
+      clearTimeout(bindEvents._ng);
+      bindEvents._ng = setTimeout(persistKV, 500);
+    } else if (el.id === 'f_officer' || el.id === 'f_driver' || el.id === 'f_plate' || el.id === 'f_name' || el.id === 'f_engineer' || el.id === 'f_team' ||
+               el.id === 'f_gov' || el.id === 'f_act' || el.id === 'f_act_other') {
+      clearTimeout(bindEvents._nm);
+      bindEvents._nm = setTimeout(saveMeta, 400);
+    }
+  });
+}
+
+function go(screen) {
+  if (screen === 'steps' && state.screen === 'start') saveMeta();
+  state.screen = screen;
+  render();
+}
+
+function saveMeta() {
+  var g = function (id) { var el = document.getElementById(id); return el ? el.value : ''; };
+  if (document.getElementById('f_name')) {
+    state.meta.siteName = g('f_name').trim();
+    state.meta.siteCode = '';
+    state.meta.type = g('f_type') || 'RT';
+    state.meta.section = g('f_section') || 'Civil';
+    state.meta.date = g('f_date') || todayISO();
+    state.meta.engineer = g('f_engineer').trim();
+    state.meta.officer = g('f_officer').trim();
+    state.meta.driver = g('f_driver').trim();
+    state.meta.plate = g('f_plate').trim();
+    state.meta.gov = g('f_gov').trim();
+    var act = g('f_act');
+    state.meta.activity = (act === ACT_OTHER) ? g('f_act_other').trim() : act.trim();
+    state.meta.contractor = g('f_contr').trim();
+  }
+  persistKV();
+}
+
+async function addFiles(stepId, fileList) {
+  var st = stepById(stepId);
+  if (!st || !fileList || !fileList.length) return;
+  fileList = Array.prototype.slice.call(fileList);
+  var existing = shotsFor(stepId);
+  if (existing.length + fileList.length > st.max) {
+    toast('الخطوة دي مسموح فيها ' + st.max + ' صورة كحد أقصى');
+  }
+  for (var i = 0; i < fileList.length; i++) {
+    var f = fileList[i];
+    if (!/^image\//.test(f.type || '')) continue;
+    if (existing.length >= st.max) break;
+    var base = f.name || ('IMG_' + Date.now() + '.jpg');
+    var pre = st.rk ? ('RK' + (st.rk < 10 ? '0' : '') + st.rk + '_') : (st.rkx ? ('CORRECTIVE' + st.rkx + '_') : '');
+    var name = uniqueName(pre + base, st.folder);
+    var ts = Date.now();
+    var rec = {
+      id: 'sh_' + ts + '_' + Math.random().toString(36).slice(2, 8),
+      stepId: stepId,
+      folder: st.folder,
+      name: name,
+      ts: ts,
+      size: f.size,
+      type: f.type || 'image/jpeg',
+      blob: f,
+      url: null
+    };
+    var q = null;
+    try { q = await Helpers.analyze(f); } catch (e) { q = null; }
+    if (q && q.warn) {
+      state.reject = { warn: q.warn, stepId: stepId };
+      render();
+      return;
+    }
+    /* الصورة بتظهر على طول بالنسخة المصغّرة، والختم والبصمة والحفظ
+       بيكملوا في الخلفية (finishShot) عشان مفيش انتظار بعد التصوير */
+    rec.thumb = (q && q.thumb) || '';
+    rec.url = rec.thumb;
+    rec.stamp = null;
+    rec.sha = '';
+    rec.ready = false;
+    state.shots.push(rec);
+    existing.push(rec);
+    rememberShot(rec.id);
+    state.preview = { id: rec.id, url: rec.thumb, ts: ts, stepId: stepId, pending: true };
+    render();
+    toast('تم');
+    finishShot(rec, f);
+  }
+}
+
+/* ---------------- تجهيز الصورة في الخلفية ----------------
+   الختم (تاريخ وساعة) والبصمة وحفظ الصورة على الموبايل بيكلفوا أكتر من
+   ثانية على صورة كاميرا كاملة، وكانوا بيأخّروا ظهور الصورة. بقوا بيشتغلوا
+   بعد ما الصورة تظهر، وواحد ورا التاني عشان الذاكرة ما تتزحمش. */
+var captureJobs = [];
+var captureChain = Promise.resolve();
+
+function queueCaptureJob(fn) {
+  var p = captureChain.then(fn, fn);
+  captureChain = p.catch(function () {});
+  captureJobs.push(p);
+  p.catch(function () {}).then(function () {
+    var i = captureJobs.indexOf(p);
+    if (i >= 0) captureJobs.splice(i, 1);
+  });
+  return p;
+}
+
+/* لازم تتنفذ قبل أي تصدير: مفيش زيب أو تقرير قبل ما كل صورة يبقى ليها ختم وبصمة */
+function settlePending() {
+  return Promise.all(captureJobs.slice());
+}
+
+function finishShot(rec, f) {
+  return queueCaptureJob(async function () {
+    if (!rec.stamp) {
+      try { rec.stamp = await Helpers.stampFile(f, rec.ts); } catch (e) { rec.stamp = null; }
+    }
+    if (!rec.sha) {
+      try { rec.sha = await Helpers.sha256(f); } catch (e) { rec.sha = ''; }
+    }
+    rec.ready = true;
+    if (db) { try { await idbPut('shots', rec); } catch (e) {} }
+    var mine = state.preview && state.preview.id === rec.id;
+    if (mine) {
+      if (rec.stamp) {
+        var u = URL.createObjectURL(rec.stamp);
+        revokePreviewUrl();
+        state.preview.url = u;
+      }
+      state.preview.pending = false;
+      render();
+    } else if (state.screen === 'step' || state.screen === 'steps' || state.screen === 'export') {
+      render();
+    }
+    prepExportAssets(rec);
+  });
+}
+
+/* تجهيز مسبق لحاجتين بيستخدمهم تجهيز الملف: CRC الملفين (للزيب) ونسخة معاينة
+   مصغرة للتقرير. بيتعملوا في الخلفية بعد التصوير عشان تجهيز الملف مايعملهمش وقت الانتظار.
+   المعاينة بتدخل في الإكسل والـPDF بس. الأصل والصورة المختومة في الزيب مش بيتلمسوا. */
+function prepExportAssets(rec) {
+  return queueCaptureJob(async function () {
+    try { await crcOfBlob(rec.blob); if (rec.stamp) await crcOfBlob(rec.stamp); } catch (e) {}
+    if (!rec.prev) {
+      try { rec.prev = await Helpers.preview(rec.stamp || rec.blob); } catch (e) { rec.prev = null; }
+      if (rec.prev && db) { try { await idbPut('shots', rec); } catch (e2) {} }
+    }
+  });
+}
+async function ensureExportAssets(onProgress) {
+  var n = state.shots.length;
+  for (var i = 0; i < n; i++) {
+    var s = state.shots[i];
+    if (!s.prev) { try { s.prev = await Helpers.preview(s.stamp || s.blob); } catch (e) { s.prev = null; } }
+    if (onProgress) onProgress(i + 1, n);
+  }
+}
+
+function revokePreviewUrl() {
+  var u = state.preview && state.preview.url;
+  if (u && u.indexOf('blob:') === 0) { try { URL.revokeObjectURL(u); } catch (e) {} }
+}
+
+function uniqueName(name, folder) {
+  var used = {};
+  state.shots.forEach(function (s) { if (s.folder === folder) used[s.name.toLowerCase()] = true; });
+  if (!used[name.toLowerCase()]) return name;
+  var dot = name.lastIndexOf('.');
+  var stem = dot > 0 ? name.slice(0, dot) : name;
+  var ext = dot > 0 ? name.slice(dot) : '';
+  var i = 2;
+  while (used[(stem + '_' + i + ext).toLowerCase()]) i++;
+  return stem + '_' + i + ext;
+}
+
+async function delShot(id) {
+  var idx = -1;
+  for (var i = 0; i < state.shots.length; i++) if (state.shots[i].id === id) idx = i;
+  if (idx < 0) return;
+  var s = state.shots[idx];
+  if (s.url) URL.revokeObjectURL(s.url);
+  state.shots.splice(idx, 1);
+  forgetShot(id);
+  if (db) await idbDel('shots', id);
+  render();
+}
+
+async function doReset() {
+  if (doReset._armed) {
+    state.shots.forEach(function (s) { if (s.url) URL.revokeObjectURL(s.url); });
+    state.shots = [];
+    state.checks = {}; state.notes = {}; state.skip = {}; state.globalNote = '';
+    state.risk = riskNew(); riskSyncSteps();
+    state.preview = null; state.reject = null;
+    state.meta = { siteName:'', siteCode:'', type:'RT', section:'Civil', date:todayISO(), engineer:'', team:'', officer:'', driver:'', plate:'', gov:'', activity:'', contractor:'' };
+    exportState = { busy:false, blob:null, name:'', err:'' };
+    archives = []; pkgState = { id: newPkgId(), shotIds: [] };
+    if (db) { await idbClear('shots'); await idbClear('kv'); }
+    state.screen = 'start';
+    doReset._armed = false;
+    render();
+    toast('اتمسح كله');
+    return;
+  }
+  doReset._armed = true;
+  toast('دوس تاني عشان تمسح كل حاجة فعلاً');
+  setTimeout(function () { doReset._armed = false; }, 4000);
+}
+
+/* ---------------- ZIP ---------------- */
+var CRC_TABLE = (function () {
+  var t = new Uint32Array(256);
+  for (var n = 0; n < 256; n++) {
+    var c = n;
+    for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+/* نفس CRC32 بالظبط، بس بيقرا 8 بايت في الدورة (أسرع بكتير على الموبايل) */
+var CRC_T8 = (function () {
+  var t = [CRC_TABLE];
+  for (var k = 1; k < 8; k++) {
+    var p = t[k - 1], cur = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) cur[n] = (p[n] >>> 8) ^ CRC_TABLE[p[n] & 0xFF];
+    t.push(cur);
+  }
+  return t;
+})();
+function crc32(u8) {
+  var T0 = CRC_T8[0], T1 = CRC_T8[1], T2 = CRC_T8[2], T3 = CRC_T8[3], T4 = CRC_T8[4], T5 = CRC_T8[5], T6 = CRC_T8[6], T7 = CRC_T8[7];
+  var c = 0xFFFFFFFF, i = 0, n = u8.length, lim = n - 7;
+  while (i < lim) {
+    var a = (c ^ (u8[i] | (u8[i + 1] << 8) | (u8[i + 2] << 16) | (u8[i + 3] << 24))) >>> 0;
+    c = T7[a & 0xFF] ^ T6[(a >>> 8) & 0xFF] ^ T5[(a >>> 16) & 0xFF] ^ T4[a >>> 24] ^
+        T3[u8[i + 4]] ^ T2[u8[i + 5]] ^ T1[u8[i + 6]] ^ T0[u8[i + 7]];
+    i += 8;
+  }
+  for (; i < n; i++) c = T0[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+/* CRC بتتحسب مرة واحدة لكل ملف وتتخزن (بتتحسب في الخلفية بعد التصوير) */
+var crcCache = new WeakMap();
+async function crcOfBlob(blob) {
+  var got = crcCache.get(blob);
+  if (got !== undefined) return got;
+  var v = crc32(new Uint8Array(await blob.arrayBuffer()));
+  crcCache.set(blob, v);
+  return v;
+}
+function dosDateTime(d) {
+  var time = ((d.getHours() & 31) << 11) | ((d.getMinutes() & 63) << 5) | ((Math.floor(d.getSeconds() / 2)) & 31);
+  var date = (((d.getFullYear() - 1980) & 127) << 9) | (((d.getMonth() + 1) & 15) << 5) | (d.getDate() & 31);
+  return { time: time, date: date };
+}
+async function buildZip(entries, onProgress) {
+  var enc = new TextEncoder();
+  var parts = [], central = [], offset = 0, done = 0;
+  for (var i = 0; i < entries.length; i++) {
+    var e = entries[i];
+    var crc = await crcOfBlob(e.blob);
+    var buf = { length: e.blob.size };
+    var nameB = enc.encode(e.path);
+    var dt = dosDateTime(e.date || new Date());
+
+    var lh = new Uint8Array(30 + nameB.length);
+    var dv = new DataView(lh.buffer);
+    dv.setUint32(0, 0x04034b50, true);
+    dv.setUint16(4, 20, true);
+    dv.setUint16(6, 0x0800, true);
+    dv.setUint16(8, 0, true);
+    dv.setUint16(10, dt.time, true);
+    dv.setUint16(12, dt.date, true);
+    dv.setUint32(14, crc, true);
+    dv.setUint32(18, buf.length, true);
+    dv.setUint32(22, buf.length, true);
+    dv.setUint16(26, nameB.length, true);
+    dv.setUint16(28, 0, true);
+    lh.set(nameB, 30);
+    parts.push(lh, e.blob);
+
+    var ch = new Uint8Array(46 + nameB.length);
+    var cv = new DataView(ch.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, dt.time, true);
+    cv.setUint16(14, dt.date, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, buf.length, true);
+    cv.setUint32(24, buf.length, true);
+    cv.setUint16(28, nameB.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    ch.set(nameB, 46);
+    central.push(ch);
+
+    offset += lh.length + buf.length;
+    done++;
+    if (onProgress) onProgress(done, entries.length);
+  }
+  var centralSize = 0;
+  for (var j = 0; j < central.length; j++) centralSize += central[j].length;
+  var end = new Uint8Array(22);
+  var ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+  ev.setUint16(20, 0, true);
+  return new Blob(parts.concat(central, [end]), { type: 'application/zip' });
+}
+
+/* ---------------- index text ---------------- */
+function buildIndexText() {
+  var L = [];
+  var folder = pkgFolderName();
+  L.push('باكدج سلامة الموقع');
+  L.push('==================');
+  L.push('الفولدر: ' + folder);
+  L.push('رقم الموقع: ' + (state.meta.siteName || '-'));
+  L.push('المحافظة: ' + (state.meta.gov || '-'));
+  L.push('النشاط: ' + (state.meta.activity || '-'));
+  L.push('المقاول: ' + (state.meta.contractor || '-'));
+  L.push('القسم: ' + (state.meta.section || '-'));
+  L.push('نوع الموقع: ' + (state.meta.type || '-'));
+  L.push('تاريخ الموقع: ' + fmtDate(state.meta.date || todayISO()));
+  L.push('مسؤول السلامة: ' + (state.meta.officer || '-'));
+  L.push('السواق: ' + (state.meta.driver || '-'));
+  L.push('رقم اللوحة: ' + (state.meta.plate || '-'));
+  L.push('تاريخ تجهيز الملف: ' + fmtDate(todayISO()) + ' ' + fmtTime(Date.now()));
+  L.push('عدد الصور: ' + state.shots.length);
+  L.push('الصور في الفولدرات عليها ختم التاريخ والساعة بس، وده الوقت اللي الصورة اتاخدت فيه من ساعة الجهاز.');
+  L.push('الأصل من غير أي تعديل ولا قص ولا ضغط موجود في فولدر _Original بنفس المسار.');
+  L.push('عمود sha256 هو بصمة الملف الأصلي، تقدر تتأكد بيها إن الصورة مااتعدلتش.');
+  L.push('');
+
+  L.push('عدد الصور في كل فولدر');
+  L.push('----------------------');
+  FOLDERS.forEach(function (f) {
+    var n = state.shots.filter(function (s) { return s.folder === f; }).length;
+    L.push(f + ': ' + n);
+  });
+  L.push('');
+
+  L.push('قائمة الصور');
+  L.push('-----------');
+  FOLDERS.forEach(function (f) {
+    var rows = state.shots.filter(function (s) { return s.folder === f; });
+    if (!rows.length) return;
+    L.push('');
+    L.push('[' + f + ']');
+    rows.sort(function (a, b) { return a.ts - b.ts; });
+    var idx = 0;
+    var seenStep = {};
+    rows.forEach(function (s) {
+      var st = stepById(s.stepId);
+      if (!seenStep[s.stepId]) { seenStep[s.stepId] = true; idx = 0; }
+      idx++;
+      L.push('  ' + s.name + '  |  ' + (st ? st.title : 'خطوة قديمة') + '  |  ' + Helpers.stampText(s.ts) + '  |  ' + fmtSize(s.size) +
+        (s.warn ? '  |  مش واضحة' : '') + (s.sha ? '  |  sha256 ' + s.sha : ''));
+    });
+  });
+  L.push('');
+
+  L.push('تقييم المخاطر (HOI-QHS-F99)');
+  L.push('---------------------------');
+  riskTextLines().forEach(function (l) { L.push(l); });
+  L.push('');
+  L.push('خطة طوارئ الموقع (F99)');
+  L.push('----------------------');
+  f99Lines().forEach(function (l) { L.push(l[0] + ': ' + (l[1] || '-')); });
+  L.push('');
+
+  L.push('المراجعة');
+  L.push('--------');
+  var any = false;
+  STEPS.forEach(function (st) {
+    skipFor(st.id).forEach(function (k) {
+      any = true;
+      L.push('[لا يوجد عمل] ' + st.folder + ' - ' + st.title + ': ' + k.label +
+        '  |  ' + (state.meta.officer || '-') + '  |  ' + Helpers.stampText(k.ts));
+    });
+  });
+  STEPS.forEach(function (st) {
+    var n = countFor(st.id);
+    if (n < st.min && !skipFor(st.id).length) {
+      any = true;
+      L.push('[ناقص] ' + st.folder + ' - ' + st.title + ' (' + n + '/' + st.min + ')');
+    }
+  });
+  STEPS.forEach(function (st) {
+    var ck = state.checks[st.id] || {};
+    (st.checks || []).forEach(function (c) {
+      if (ck[c.id] === false) { any = true; L.push('[مشكلة] ' + st.folder + ' - ' + st.title + ': ' + c.q + ' -> لا'); }
+    });
+  });
+  STEPS.forEach(function (st) {
+    var ck = state.checks[st.id] || {};
+    (st.checks || []).forEach(function (c) {
+      if (ck[c.id] === undefined && countFor(st.id) > 0) { any = true; L.push('[متأكدش] ' + st.folder + ' - ' + st.title + ': ' + c.q); }
+    });
+  });
+  if (!any) L.push('[تمام] كل الخطوات المطلوبة كاملة وكل التأكيدات تمام.');
+  L.push('');
+
+  L.push('ملاحظات');
+  L.push('-------');
+  var hasNote = false;
+  STEPS.forEach(function (st) {
+    if (state.notes[st.id] && state.notes[st.id].trim()) {
+      hasNote = true;
+      L.push(st.folder + ' - ' + st.title + ': ' + state.notes[st.id].trim());
+    }
+  });
+  if (state.globalNote && state.globalNote.trim()) { hasNote = true; L.push('عام: ' + state.globalNote.trim()); }
+  if (!hasNote) L.push('لا يوجد');
+  L.push('');
+  return L.join('\r\n');
+}
+
+/* ---------------- build / share ---------------- */
+async function doBuild() {
+  if (exportState.busy) return;
+  exportState.busy = true; exportState.blob = null; exportState.err = '';
+  render();
+  var T0 = Date.now();
+  function prog(txt, frac) {
+    var bar = document.getElementById('expbar');
+    var t = document.getElementById('exptext');
+    if (bar) bar.style.width = Math.max(2, Math.min(100, Math.round(frac * 100))) + '%';
+    if (t) t.textContent = txt;
+  }
+  try {
+    prog('بنخلّص تجهيز الصور...', 0.02);
+    await settlePending();
+    await ensureExportAssets();
+    var folder = pkgFolderName();
+    var entries = [];
+    var idxBlob = new Blob([buildIndexText()], { type: 'text/plain;charset=utf-8' });
+    entries.push({ path: folder + '/INDEX.txt', blob: idxBlob, date: new Date() });
+    /* الإكسل والـPDF بيتبنوا مع بعض: ترميز الصفحات والصور بيشتغل على أكتر من نواة */
+    var xlDone = false, pdfFrac = 0;
+    function repProg() { prog('بنجهّز التقرير: إكسل ' + (xlDone ? '✓' : '...') + ' · PDF ' + Math.round(pdfFrac * 100) + '%', 0.05 + 0.5 * ((xlDone ? 0.3 : 0) + 0.7 * pdfFrac)); }
+    repProg();
+    var res = await Promise.all([
+      buildReportXlsx().then(function (b) { xlDone = true; repProg(); return b; }),
+      ReportPdf.build(function (f) { pdfFrac = f; repProg(); }).catch(function () { return null; }) /* لو الـPDF فشل، الزيب يكمل بالإكسل */
+    ]);
+    entries.push({ path: folder + '/REPORT.xlsx', blob: res[0], date: new Date() });
+    try { var rp = await RiskPdf.build(); entries.push({ path: folder + '/RISK-ASSESSMENT.pdf', blob: rp, date: new Date() }); } catch (er) {}
+    try { var fp = await F99Pdf.build(); entries.push({ path: folder + '/F99-EMERGENCY-PLAN.pdf', blob: fp, date: new Date() }); } catch (er) {}
+    try { var sk = riskEnsure().f99.sketch; if (sk) entries.push({ path: folder + '/F99-SKETCH.png', blob: await (await fetch(sk)).blob(), date: new Date() }); } catch (er) {}
+    if (res[1]) entries.push({ path: folder + '/REPORT.pdf', blob: res[1], date: new Date() });
+    var ordered = [];
+    FOLDERS.forEach(function (f) {
+      state.shots.filter(function (s) { return s.folder === f; })
+        .sort(function (a, b) { return a.ts - b.ts; })
+        .forEach(function (s) { ordered.push(s); });
+    });
+    ordered.forEach(function (s) {
+      entries.push({ path: folder + '/' + s.folder + '/' + s.name, blob: s.stamp || s.blob, date: new Date(s.ts) });
+      entries.push({ path: folder + '/_Original/' + s.folder + '/' + s.name, blob: s.blob, date: new Date(s.ts) });
+    });
+    var zip = await buildZip(entries, function (d, total) {
+      prog('بنجمع الملف ' + d + ' من ' + total, 0.55 + 0.45 * d / total);
+    });
+    var name = folder.replace(/\s+/g, '_') + '.zip';
+    exportState.blob = zip;
+    exportState.name = name;
+    exportState.busy = false;
+    exportState.ms = Date.now() - T0;
+    render();
+    toast('الملف جاهز');
+  } catch (err) {
+    exportState.busy = false;
+    exportState.err = String(err && err.message || err);
+    render();
+    toast('حصلت مشكلة في تجهيز الملف');
+  }
+}
+
+function zipFile() {
+  return new File([exportState.blob], exportState.name, { type: 'application/zip' });
+}
+
+async function doShare() {
+  if (!exportState.blob) return;
+  if (await nativeShare(exportState.blob, exportState.name, 'application/zip')) { toast('اتبعت'); return; }
+  toast('المشاركة مش متاحة هنا، بننزّل الملف');
+  doDownload();
+}
+
+function doDownload() {
+  if (!exportState.blob) return;
+  if (window.Hoimea && window.Hoimea.stageBegin) { nativeSave(); return; }
+  var url = URL.createObjectURL(exportState.blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = exportState.name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 4000);
+}
+
+/* الحفظ على التليفون من جوه تطبيق أندرويد: الزيب كبير (ممكن يوصل 40 ميجا)
+   فبيتبعت للتطبيق على أجزاء، والتطبيق بيحفظه في فولدر Downloads ويرجع المسار. */
+async function nativeSave() {
+  if (exportState.saving) return;
+  exportState.saving = { done: 0, total: exportState.blob.size };
+  exportState.savedPath = '';
+  render();
+  var token = await stageBlob(exportState.blob, exportState.name, function (done, total) {
+    exportState.saving = { done: done, total: total };
+    var pct = Math.round(done / total * 100);
+    var bar = document.getElementById('savebar');
+    var txt = document.getElementById('savetext');
+    if (bar) bar.style.width = pct + '%';
+    if (txt) txt.textContent = 'بنحفظ الملف ' + pct + '%';
+  });
+  exportState.saving = null;
+  if (!token) {
+    render();
+    toast('مش قادر أحفظ الملف، جرّب زر واتساب');
+    return;
+  }
+  var path = window.Hoimea.stageSaveToDownloads(token, exportState.name);
+  if (path) {
+    exportState.savedPath = path;
+    render();
+    toast('الملف اتحفظ في ' + path);
+    return;
+  }
+  render();
+  if (window.Hoimea.needsPermission && window.Hoimea.needsPermission()) {
+    toast('وافق على إذن التخزين والملف هيتحفظ لوحده');
+  } else {
+    toast('مش قادر أحفظ الملف، جرّب زر واتساب');
+  }
+}
+window.__saved = function (p) {
+  exportState.savedPath = p || '';
+  render();
+  toast('الملف اتحفظ في Downloads');
+};
+window.__saveFailed = function () {
+  toast('مش قادر أحفظ الملف، جرّب زر واتساب');
+};
+
+
+
+/* إرسال تقرير الإكسل لوحده (خفيف، بالصور جوّاه) على السيرفر عشان يوصل للمسؤول */
+/* رفع التقرير: XHR عشان نعرف نسبة الرفع الحقيقية، ومهلة واضحة بدل انتظار مالوش آخر */
+var SEND_STALL_MS = 15000, SEND_REPLY_MS = 45000, SEND_MAX_MS = 150000;
+function sendProg(msg, pct) {
+  state.sendMsg = msg; if (pct != null) state.sendPct = pct;
+  var t = document.getElementById('sendtxt'), b = document.getElementById('sendbar');
+  if (t) t.textContent = msg;
+  if (b && pct != null) b.style.width = pct + '%';
+}
+function postReport(url, fd, headers) {
+  return new Promise(function (resolve, reject) {
+    var x = new XMLHttpRequest(), t0 = Date.now(), lastMove = Date.now(), upDone = false, finished = false, timer;
+    function end(fn, v) { if (finished) return; finished = true; clearInterval(timer); fn(v); }
+    x.open('POST', url);
+    Object.keys(headers).forEach(function (k) { x.setRequestHeader(k, headers[k]); });
+    x.upload.onprogress = function (e) {
+      lastMove = Date.now();
+      if (e.lengthComputable && e.total) {
+        var mb = function (n) { return (n / 1048576).toFixed(1); };
+        sendProg('بنرفع الملف: ' + mb(e.loaded) + ' من ' + mb(e.total) + ' ميجا', 20 + Math.round(70 * e.loaded / e.total));
+      }
+    };
+    x.upload.onload = function () { upDone = true; lastMove = Date.now(); sendProg('الملف وصل السيرفر، بيتبعت لمسؤول السلامة...', 92); };
+    x.onload = function () { end(resolve, x); };
+    x.onerror = function () { end(reject, { kind: 'net' }); };
+    x.onabort = function () { end(reject, { kind: 'abort' }); };
+    timer = setInterval(function () {
+      var now = Date.now();
+      if (now - t0 > SEND_MAX_MS || now - lastMove > (upDone ? SEND_REPLY_MS : SEND_STALL_MS)) {
+        var k = upDone ? 'noreply' : 'stall';
+        end(reject, { kind: k }); try { x.abort(); } catch (e) {}
+      }
+    }, 1000);
+    x.send(fd);
+  });
+}
+/* فحص سريع للنت قبل الإرسال: طلب صغير على السيرفر من غير كود */
+function pingServer(ms) {
+  return new Promise(function (resolve) {
+    var x = new XMLHttpRequest(), t0 = Date.now(), done = false;
+    function fin(ok) { if (done) return; done = true; resolve({ ok: ok, ms: Date.now() - t0 }); }
+    x.open('GET', CONFIG.uploadUrl + '?ping=1&_=' + Date.now());
+    x.timeout = ms;
+    x.onload = function () { fin(x.status >= 200 && x.status < 300); };
+    x.onerror = function () { fin(false); };
+    x.ontimeout = function () { fin(false); };
+    x.send();
+  });
+}
+function newSendId() {
+  var a = new Uint8Array(12);
+  try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < 12; i++) a[i] = Math.floor(Math.random() * 256); }
+  return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+}
+/* ---- ملخص التقرير للوحة المتابعة: بيتبعت مع نفس الطلب، مش بيغيّر التقرير نفسه ---- */
+function sendSummary() {
+  var notes = [];
+  STEPS.forEach(function (st) {
+    var t = String(state.notes[st.id] || '').trim();
+    if (t) notes.push({ s: st.folder + ' - ' + st.title, t: t.slice(0, 600) });
+  });
+  var g = String(state.globalNote || '').trim();
+  if (g) notes.push({ s: 'ملاحظة عامة', t: g.slice(0, 600) });
+  var issues = [];
+  STEPS.forEach(function (st) {
+    var ck = state.checks[st.id] || {};
+    (st.checks || []).forEach(function (c) { if (ck[c.id] === false) issues.push(c.q); });
+  });
+  return {
+    site: String(state.meta.siteName || '').trim().slice(0, 30),
+    section: state.meta.section || '',
+    photos: state.shots.length,
+    missing: missingSteps().length,
+    notes: notes,
+    issues: issues
+  };
+}
+
+/* ---- إرسال تلقائي لما النت يرجع ----
+   التقرير بيتحفظ على التليفون بنفس رقم الإرسال، فلو المحاولة كانت وصلت
+   السيرفر والرد ضاع، المحاولة الجديدة بترجع "وصل" من غير ما يتبعت مرتين. */
+var PEND_KEY = 'pendingSend';
+var pendTimer = null;
+function pkgSig() {
+  var first = state.shots.length ? state.shots[0].ts : 0;
+  return [state.shots.length, first, String(state.meta.siteName || ''), String(state.meta.date || '')].join('|');
+}
+function pendView(item) {
+  return item ? { at: item.at, tries: item.tries || 0, name: item.name, size: item.blob ? item.blob.size : 0 } : null;
+}
+async function queueSend(item) {
+  state.pending = pendView(item);
+  try { await idbPut('kv', item, PEND_KEY); } catch (e) {}
+  startPendTimer();
+  render();
+}
+async function dropQueuedSend() {
+  state.pending = null;
+  try { await idbDel('kv', PEND_KEY); } catch (e) {}
+}
+function startPendTimer() {
+  if (pendTimer) return;
+  pendTimer = setInterval(function () { retryQueuedSend(false); }, 45000);
+}
+async function loadQueuedSend() {
+  var item = null;
+  try { item = await idbGet('kv', PEND_KEY); } catch (e) { item = null; }
+  if (!item || !item.blob) { state.pending = null; return null; }
+  state.pending = pendView(item);
+  startPendTimer();
+  return item;
+}
+async function retryQueuedSend(manual) {
+  if (state.sending) return;
+  var item = null;
+  try { item = await idbGet('kv', PEND_KEY); } catch (e) { item = null; }
+  if (!item || !item.blob) { state.pending = null; render(); return; }
+  if (navigator.onLine === false) {
+    if (manual) toast('النت لسه واصل مش شغال - هيحاول لوحده');
+    return;
+  }
+  state.sending = true; state.sendErr = ''; state.sendMsg = 'بنبعت التقرير اللي مستني...'; state.sendPct = 20;
+  render();
+  try {
+    var fd = new FormData();
+    fd.append('file', new File([item.blob], item.name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    fd.append('site', item.site || '');
+    fd.append('officer', item.officer || '');
+    fd.append('date', item.date || todayISO());
+    if (item.summary) fd.append('summary', item.summary);
+    var res = await postReport(CONFIG.uploadUrl + '?report=1', fd, { 'x-upload-token': item.code || state.code, 'x-app-ver': APP_VER, 'x-send-id': item.id });
+    if (res.status < 200 || res.status >= 300) throw { kind: 'http', status: res.status };
+    var same = pkgSig() === item.sig;
+    await dropQueuedSend();
+    state.sending = false;
+    state.sentAt = Date.now();
+    if (same) { await finishPackage('sent'); toast('التقرير اللي كان مستني اتبعت - الباكدج اتقفل وبدأت واحد جديد'); }
+    else { render(); toast('التقرير اللي كان مستني اتبعت'); }
+  } catch (e) {
+    state.sending = false;
+    item.tries = (item.tries || 0) + 1;
+    item.at = Date.now();
+    try { await idbPut('kv', item, PEND_KEY); } catch (er) {}
+    state.pending = pendView(item);
+    render();
+    if (manual) toast('لسه مش قادر يبعت - هيحاول لوحده تاني');
+  }
+}
+
+async function doSendReport() {
+  if (state.sending || !CONFIG.uploadUrl) return;
+  state.sending = true;
+  state.sendErr = '';
+  state.sendMsg = 'بنجهّز التقرير...'; state.sendPct = 3;
+  render();
+  var tAll = Date.now();
+  try {
+    await settlePending();
+    sendProg('بنخلّص تجهيز الصور...', 8);
+    await ensureExportAssets();
+    sendProg('بنجهّز ملف الإكسل...', 14);
+    var blob = await buildReportXlsx();
+    var nm = 'REPORT-' + pkgFolderName().replace(/\s+/g, '_') + '.xlsx';
+    if (!state.code) throw { kind: 'http', status: 401 };
+    if (/[^\x00-\xFF]/.test(String(state.code))) throw { kind: 'badcode' };
+    sendProg('بنتأكد من النت...', 18);
+    var pg = await pingServer(6000);
+    if (!pg.ok) { sendProg('النت ضعيف جدًا، بنجرب تاني...', 18); pg = await pingServer(6000); }
+    if (!pg.ok) throw { kind: 'weaknet' };
+    if (pg.ms > 2500) sendProg('النت بطيء، الإرسال ممكن ياخد وقت...', 20);
+    var siteField = ((state.meta.siteName || '') + ' ' + (state.meta.section || '')).trim();
+    var sendId = newSendId();
+    var summaryJson = JSON.stringify(sendSummary());
+    var res = null, tries = 2;
+    for (var attempt = 1; attempt <= tries; attempt++) {
+      var fd2 = new FormData();
+      fd2.append('file', new File([blob], nm, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      fd2.append('site', siteField);
+      fd2.append('officer', state.meta.officer || '');
+      fd2.append('date', state.meta.date || todayISO());
+      fd2.append('summary', summaryJson);
+      sendProg(attempt > 1 ? 'الرفع وقف، بنحاول تاني على اتصال جديد...' : 'بنرفع الملف...', 20);
+      try {
+        res = await postReport(CONFIG.uploadUrl + '?report=1', fd2, { 'x-upload-token': state.code, 'x-app-ver': APP_VER, 'x-send-id': sendId });
+        break;
+      } catch (e2) {
+        if (attempt >= tries || !e2 || e2.kind === 'http') throw e2;
+      }
+    }
+    if (res.status === 401) await noteAuthRefused({ status: 401, clone: function () { return { json: function () { return Promise.resolve({}); }, text: function () { return Promise.resolve(res.responseText || ''); } }; }, json: function () { return Promise.resolve({}); }, text: function () { return Promise.resolve(res.responseText || ''); } });
+    if (res.status < 200 || res.status >= 300) throw { kind: 'http', status: res.status };
+    state.sentAt = Date.now();
+    state.sending = false;
+    exportState.sendMs = Date.now() - tAll;
+    var closed = await finishPackage('sent');
+    toast(closed ? 'التقرير اتبعت - الباكدج اتقفل وبدأت واحد جديد' : 'التقرير اتبعت');
+  } catch (e) {
+    state.sending = false;
+    var k = e && e.kind;
+    var netish = k === 'weaknet' || k === 'net' || k === 'stall' || k === 'noreply' || k === 'abort' ||
+      (k === 'http' && (e.status >= 500 || e.status === 408 || e.status === 429));
+    if (netish && CONFIG.uploadUrl) {
+      /* الشبكة قطعت: التقرير بيتحفظ على التليفون وهيبعت لوحده أول ما ترجع */
+      await queueSend({
+        id: sendId, name: nm, blob: blob, site: siteField, officer: state.meta.officer || '',
+        date: state.meta.date || todayISO(), summary: summaryJson, code: state.code,
+        sig: pkgSig(), at: Date.now(), tries: 0
+      });
+      state.sendErr = 'النت قطع قبل ما التقرير يوصل. التقرير محفوظ على التليفون وهيبعت لوحده أول ما الشبكة ترجع.';
+      render();
+      toast('التقرير محفوظ على التليفون - هيبعت لوحده لما النت يرجع');
+      return;
+    }
+    var why = '';
+    if (e && e.kind === 'http') why = 'السيرفر رد بكود ' + e.status;
+    else if (e && e.kind === 'abort') why = 'الاتصال اتقفل قبل ما يخلص';
+    else if (e && (e.message || e.name)) why = String(e.name || '') + ': ' + String(e.message || '').slice(0, 140);
+    else if (e && e.kind) why = String(e.kind);
+    try { console.error('send failed', e); window.__lastSendErr = why; } catch (x) {}
+    if (e && e.status === 401) {
+      state.sendErr = state.code ? 'الكود مش مظبوط. اتأكد منه وجرّب تاني.' : 'الكود مش محفوظ على الجهاز ده. ادخل كود مسؤول السلامة الأول (من شاشة بيانات الموقع) وبعدين ابعت.';
+    } else if (e && e.kind === 'badcode') {
+      state.sendErr = 'الكود فيه حروف عربي أو رموز مش مسموحة. امسحه واكتبه بالإنجليزي والأرقام بس (غيّر لغة الكيبورد).';
+    } else if (e && e.kind === 'http' && e.status === 413) {
+      state.sendErr = 'التقرير كبير على السيرفر (413). قلل عدد الصور أو ابعت من التليفون. (' + why + ')';
+    } else if (e && e.kind === 'http') {
+      state.sendErr = 'السيرفر رفض التقرير. (' + why + ') ابعت للدعم الرقم ده.';
+    } else {
+      state.sendErr = 'التقرير مش اتجهّز أو اتقطع قبل الإرسال. جرّب تاني. السبب: ' + (why || 'غير معروف');
+    }
+    render();
+    toast('التقرير مش اتبعت');
+  }
+}
+
+/* رفع الباكدج على السيرفر (بيشتغل بس لو CONFIG.uploadUrl متظبط) */
+async function doUpload() {
+  if (!exportState.blob || !CONFIG.uploadUrl) return;
+  try {
+    toast('بنرفع الباكدج...');
+    var fd = new FormData();
+    fd.append('file', new File([exportState.blob], exportState.name, { type: 'application/zip' }));
+    fd.append('site', ((state.meta.siteName || '') + ' ' + (state.meta.section || '')).trim());
+    fd.append('officer', state.meta.officer || '');
+    fd.append('date', state.meta.date || todayISO());
+    var res = await fetch(CONFIG.uploadUrl, {
+      method: 'POST',
+      headers: { 'x-upload-token': state.code, 'x-app-ver': APP_VER },
+      body: fd
+    });
+    if (res.status === 401) await noteAuthRefused(res);
+    if (!res.ok) throw new Error('http ' + res.status);
+    state.uploaded = true;
+    render();
+    toast('الباكدج اترفع');
+  } catch (e) {
+    toast('الرفع فشل - نزّل الملف وابعته');
+  }
+}
+
+
+async function setOfficerCode(el) {
+  var got = el ? el.value.trim() : '';
+  state.codeErr = false;
+  if (!got) return;
+  if (!CONFIG.dataUrl) {
+    if (got === CONFIG.seedCode) {
+      state.code = got;
+      await persistCode();
+      state.needUpdate = false;
+      state.screen = state.screen;
+      render();
+    } else {
+      state.codeErr = true;
+      render();
+    }
+    return;
+  }
+  var kind = state.screen === 'ppe' ? 'ppe' : 'matrix';
+  state.code = got;
+  var ok = await refreshData(kind);
+  if (!ok) {
+    // maybe the code is fine but the phone is offline: use the cache if we have it
+    if (DATA[kind] && DATA[kind].records && DATA[kind].records.length) {
+      await persistCode();
+      toast('مفيش نت - بنعرض البيانات المحفوظة');
+      render();
+      return;
+    }
+    state.code = '';
+    state.codeErr = true;
+    render();
+    return;
+  }
+  await persistCode();
+  render();
+  refreshData(kind === 'matrix' ? 'ppe' : 'matrix').then(function () { render(); });
+}
+
+
+/* ---- capture: native camera in the APK, file input in the browser ---- */
+function startCapture(stepId) {
+  $cam.setAttribute('data-step', stepId);
+  $cam.value = '';
+  try {
+    if (window.Hoimea && window.Hoimea.capture) {
+      window.Hoimea.capture(stepId);
+      return;
+    }
+  } catch (e) {}
+  $cam.click();
+}
+window.__nativePhoto = function (name, stepId) {
+  var url = 'https://hoimea.local/__photo/' + encodeURIComponent(name);
+  function done(blob) {
+    if (!blob || !blob.size) throw new Error('empty');
+    addFiles(stepId || state.stepId, [new File([blob], name, { type: 'image/jpeg' })]);
+  }
+  function viaBridge() {
+    // fetch() can be blocked when the app runs from the hosted address; the
+    // native bridge hands over the same untouched bytes
+    var b64 = window.Hoimea && window.Hoimea.photoBase64 ? window.Hoimea.photoBase64(name) : '';
+    if (!b64) throw new Error('nobridge');
+    var bin = atob(b64), u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    done(new Blob([u8], { type: 'image/jpeg' }));
+  }
+  fetch(url).then(function (r) { if (!r.ok) throw new Error('http'); return r.blob(); }).then(done)
+    .catch(function () {
+      try { viaBridge(); } catch (e) { toast('الصورة اتصورت بس مدخلتش التطبيق، جرّب تصوّر تاني'); }
+    });
+};
+window.__camError = function (msg) {
+  toast(msg || 'الكاميرا مش بتفتح - اسمح للتطبيق بالكاميرا من إعدادات التليفون');
+};
+
+/* زر الرجوع في تطبيق أندرويد */
+window.__appBack = function () {
+  if (state.preview || state.reject) { revokePreviewUrl(); state.preview = null; state.reject = null; render(); return true; }
+  if (state.screen === 'step') { state.screen = 'steps'; render(); return true; }
+  if (state.screen === 'archive') { state.screen = 'export'; render(); return true; }
+  if (state.screen !== 'home') { state.screen = 'home'; render(); return true; }
+  return false;
+};
+
+/* ---------------- boot ---------------- */
+async function boot() {
+  showLocalCopyNotice();
+  window.addEventListener('online', function () { retryQueuedSend(false); });
+  var ok = await openDB();
+  if (ok) {
+    state.storage = 'indexeddb';
+    await loadCachedData();
+    var ck = await idbGet('kv', 'code');
+    if (ck && ck.code) state.code = ck.code;
+    var kv = await idbGet('kv', 'state');
+    if (kv) {
+      if (kv.meta) state.meta = Object.assign(state.meta, kv.meta);
+      if (['Civil','Telecom','Other'].indexOf(state.meta.type) >= 0) {
+        state.meta.section = state.meta.type;
+        state.meta.type = 'RT';
+      }
+      if (!state.meta.section) state.meta.section = 'Civil';
+      if (kv.checks) state.checks = kv.checks;
+      if (kv.notes) state.notes = kv.notes;
+      if (kv.skip) state.skip = kv.skip;
+      if (kv.globalNote) state.globalNote = kv.globalNote;
+      if (kv.risk) state.risk = kv.risk;
+    }
+    var shots = await idbGetAll('shots');
+    var allShots = (shots || []).filter(function (s) { return s && s.blob; });
+    var byId = {};
+    allShots.forEach(function (s) { byId[s.id] = s; });
+    var pkgKV = await idbGet('kv', 'pkg');
+    var archKV = await idbGet('kv', 'archives');
+    archives = Array.isArray(archKV) ? archKV : [];
+    if (pkgKV && pkgKV.id && Array.isArray(pkgKV.shotIds)) {
+      pkgState = { id: pkgKV.id, shotIds: pkgKV.shotIds.slice() };
+    } else {
+      // أول تشغيل بعد التحديث: الصور اللي على التليفون بتاعة الباكدج اللي شغال
+      pkgState = { id: newPkgId(), shotIds: allShots.map(function (s) { return s.id; }) };
+      persistPkg();
+    }
+    state.shots = pkgState.shotIds.map(function (id) { return byId[id]; }).filter(function (s) { return !!s; });
+    var REMAP = { car_license:'car_licenses', driver_license:'car_licenses', };
+    state.shots.forEach(function (s) { if (REMAP[s.stepId]) s.stepId = REMAP[s.stepId]; });
+    state.shots.sort(function (a, b) { return a.ts - b.ts; });
+  }
+  if (!state.meta.date) state.meta.date = todayISO();
+  riskBuildSteps(); riskEnsure(); riskSyncSteps();
+  state.shots.forEach(function (s) { s.url = s.thumb || URL.createObjectURL(s.blob); });
+  /* صور اتقفل التطبيق وهي لسه بتتجهّز: نكمّلها بدل ما تفضل من غير ختم أو بصمة */
+  state.shots.forEach(function (s) { if (!s.stamp || !s.sha) finishShot(s, s.blob); });
+
+  bindEvents();
+  state.screen = 'home';
+  /* تقرير كان مستني الشبكة من مرة فاتت: بنعرضه وبنحاول تاني */
+  var queued = await loadQueuedSend();
+  render();
+  if (queued && navigator.onLine !== false) setTimeout(function () { retryQueuedSend(false); }, 2500);
+  quietRefresh();
+
+  if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !window.Hoimea) {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+}
+
+
+window.onerror = function (msg, src, line) {
+  try {
+    toast('خطأ في التطبيق: ' + msg);
+    var b = document.createElement('div');
+    b.className = 'issue bad';
+    b.style.margin = '8px';
+    b.innerHTML = '<b>حصل خطأ</b>' + String(msg) + ' (سطر ' + line + ')';
+    document.body.insertBefore(b, document.body.firstChild);
+  } catch (e) {}
+};
+
+boot();
+
+/* expose for testing */
+window.__app = {
+  state: state, STEPS: STEPS, buildZip: buildZip, buildIndexText: buildIndexText,
+  render: render, addFiles: addFiles, pkgFolderName: pkgFolderName,
+  buildReportHtml: buildReportHtml, buildReportText: buildReportText,
+  Helpers: Helpers, buildReportXlsx: buildReportXlsx, go: function (s) { state.screen = s; render(); },
+  settlePending: settlePending, matrixRecords: function () { return mxData(); },
+  matrixUrl: CONFIG.dataUrl, appVer: APP_VER,
+  finishPackage: finishPackage, restorePackage: restorePackage,
+  archives: function () { return archives.slice(); }, pkgState: function () { return pkgState; }
+};
+
+function overlayHtml() {
+  if (state.reject) {
+    var msg = state.reject.warn === 'blur' ? 'الصورة مهزوزة أو مش واضحة.' :
+      (state.reject.warn === 'dark' ? 'الصورة ضلمة جداً.' : 'الصورة فيها إضاءة زيادة بتبيّض التفاصيل.');
+    return '<div class="overlay"><div class="ovcard">' +
+      '<div class="ovbad">✕</div>' +
+      '<h2>الصورة مش واضحة</h2>' +
+      '<p>' + msg + ' التطبيق مش هيحفظها. صوّرها تاني بثبات وفي إضاءة أحسن.</p>' +
+      '<div class="btn-row"><button type="button" class="btn" data-act="retake">صوّر تاني</button></div>' +
+      '<div class="btn-row"><button type="button" class="btn ghost" data-act="close-overlay">إلغاء</button></div>' +
+      '</div></div>';
+  }
+  if (state.preview) {
+    return '<div class="overlay"><div class="ovcard">' +
+      '<img class="ovimg" src="' + state.preview.url + '" alt="">' +
+      '<p class="okline">' + (state.preview.pending ? 'بنجهّز الصورة وحفظها...' : 'اتحفظت · <span class="mono">' + Helpers.stampText(state.preview.ts) + '</span>') + '</p>' +
+      '<div class="btn-row"><button type="button" class="btn" data-act="close-overlay">تم</button></div>' +
+      '</div></div>';
+  }
+  return '';
+}
+
+function viewHome() {
+  var h = '';
+  h += '<div class="home-hero">' +
+    '<div class="home-by">By.Mohamed Sabry</div>' +
+    '<div class="home-logo"><img src="icons/logo.png" alt="HOI MEA"></div>' +
+    '<div class="home-hero-sub">Site Safety Package</div>' +
+    '</div>';
+  h += '<div class="tiles">';
+  h += '<button type="button" class="tile" data-nav="matrix">' +
+    '<span class="tile-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 4v16"/></svg></span><span class="tile-t">HOI Matrix</span>' +
+    '<span class="tile-s">بيانات الفرق اللي بتنزل المواقع</span></button>';
+  h += '<button type="button" class="tile" data-nav="ppe">' +
+    '<span class="tile-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 17a8 8 0 0 1 16 0"/><path d="M9 9a3 3 0 0 1 6 0"/><path d="M3 17h18"/></svg></span><span class="tile-t">HOI PPE</span>' +
+    '<span class="tile-s">فحص العدة والمعدات في الموقع</span></button>';
+  h += '<button type="button" class="tile primary" data-nav="report-flow">' +
+    '<span class="tile-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l1.5-2.5h5L16 7"/></svg></span><span class="tile-t">HOI Report</span>' +
+    '<span class="tile-s">باكدج الصور والتقرير</span></button>';
+  h += '<button type="button" class="tile" data-nav="track">' +
+    '<span class="tile-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span>' +
+    '<span class="tile-t">HOI Track</span>' +
+    '<span class="tile-s">موقع العربية على الخريطة</span></button>';
+  h += '</div>';
+  return h;
+}
+
+
+/* ---------------- data store (server + cache) ---------------- */
+var DATA = { matrix: null, ppe: null };
+function datasetFor(kind) {
+  var cached = DATA[kind];
+  if (cached && cached.records && cached.records.length) return cached;
+  var seed = null;
+  if (seed && seed.records) return { records: seed.records, updated: seed.updated || '', source: seed.source || '', seed: true };
+  return { records: [], updated: '', source: '' };
+}
+async function persistData() {
+  if (!db) return;
+  await idbPut('kv', { matrix: DATA.matrix, ppe: DATA.ppe }, 'datasets');
+}
+async function loadCachedData() {
+  var kv = await idbGet('kv', 'datasets');
+  if (kv) { DATA.matrix = kv.matrix || null; DATA.ppe = kv.ppe || null; }
+}
+async function persistCode() {
+  if (!db) return;
+  await idbPut('kv', { code: state.code || '' }, 'code');
+}
+/* السيرفر بقى بيرفض الكود في الرابط: معناها النسخة اللي على التليفون قديمة */
+async function noteAuthRefused(res) {
+  try {
+    var j = await res.json();
+    if (j && j.error === 'auth moved to header') {
+      state.needUpdate = true;
+      state.codeErr = false;
+      render();
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+async function refreshData(kind) {
+  if (!CONFIG.dataUrl || !state.code) return false;
+  try {
+    var res = await fetch(CONFIG.dataUrl + '?data=' + kind, {
+      cache: 'no-store',
+      headers: { 'x-officer-code': state.code, 'x-app-ver': APP_VER }
+    });
+    if (res.status === 401 && await noteAuthRefused(res)) return false;
+    if (!res.ok) return false;
+    var j = await res.json();
+    if (!j || !Array.isArray(j.records) || !j.records.length) return false;
+    DATA[kind] = { records: j.records, updated: j.updated || '', source: j.source || '' };
+    await persistData();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/* ---------------- HOI Matrix ---------------- */
+// (كان هنا PIN محلي ثابت للشاشة - اتشال: مفيش بوابة محلية، الصلاحية على السيرفر)
+var MX_LABELS = {
+  'WAH-P':'WAH عملي','WAH-T':'WAH نظري','RA':'RA','FA':'First Aid','FF':'Fire Fighting','EC':'EC',
+  'MCU':'MCU','PPE':'PPE inspect','Lifting':'Lifting','Scaffold':'Scaffold','NEBOSH':'NEBOSH',
+  'OSHA':'OSHA','ISO45001':'ISO 45001','RDT':'RDT','Legal':'Legal'
+};
+function mxData() { return datasetFor('matrix').records || []; }
+function mxToday() { return todayISO(); }
+function mxDayDiff(dstr) {
+  if (!dstr || !/^\d{4}-\d{2}-\d{2}$/.test(dstr)) return null;
+  var a = new Date(dstr + 'T00:00:00'), b = new Date(mxToday() + 'T00:00:00');
+  return Math.round((a - b) / 86400000);
+}
+function mxChip(k, v) {
+  var lab = MX_LABELS[k] || k;
+  var dd = mxDayDiff(v);
+  if (dd === null) return '<span class="mx-chip done">' + esc(lab) + ' ✓</span>';
+  var cls = dd < 0 ? 'bad' : (dd <= 60 ? 'soon' : 'ok');
+  return '<span class="mx-chip ' + cls + '">' + esc(lab) + ' <bdi>' + esc(v) + '</bdi></span>';
+}
+var MX_CONTRACTORS = ['Cycle','Zamzam','Moon','DAM Telecom','Mobile Radio','Upper Telecom','Target','Smart Saluation','In-House Team'];
+function mxFiltered() {
+  var q = (state.matrix.q || '').trim().toLowerCase();
+  var g = state.matrix.grp || 'all';
+  return mxData().filter(function (r) {
+    if (r.group !== 'Field team' && r.group !== 'Safety team') return false;
+    if (g === 'field' && r.group !== 'Field team') return false;
+    if (g === 'safety' && r.group !== 'Safety team') return false;
+    if (g !== 'all' && g !== 'field' && g !== 'safety' && r.dept !== g) return false;
+    if (state.matrix.contr && normContr(r.contractor) !== state.matrix.contr) return false;
+    if (!q) return true;
+    return (r.name + ' ' + r.cid + ' ' + r.nid + ' ' + r.title + ' ' + r.dept + ' ' + r.mob).toLowerCase().indexOf(q) >= 0;
+  });
+}
+function mxCard(r) {
+  var chips = '';
+  for (var k in r.courses) {
+    if (!r.courses[k]) continue;
+    chips += mxChip(k, r.courses[k]);
+  }
+  var expired = 0;
+  for (var k2 in r.courses) {
+    var dd = mxDayDiff(r.courses[k2]);
+    if (dd !== null && dd < 0) expired++;
+  }
+  return '<div class="mx-card">' +
+    '<div class="mx-head"><span class="mx-name">' + esc(r.name) + '</span>' +
+      '<span class="mx-st ' + (/active/i.test(r.status) ? 'ok' : 'off') + '">' + esc(r.status || '-') + '</span></div>' +
+    '<div class="mx-sub">' + esc(r.title || '-') + ' · ' + esc(r.dept || '-') + ' · ' + esc(r.group) + '</div>' +
+    '<div class="mx-ids">' +
+      '<span>كود <b class="mono">' + esc(r.cid || '-') + '</b></span>' +
+      (state.matrix.nid ? '<span>قومي <b class="mono">' + esc(r.nid || '-') + '</b></span>' : '') +
+      (r.mob ? '<a href="tel:' + esc(r.mob) + '">' + esc(r.mob) + '</a>' : '') +
+    '</div>' +
+    (chips ? '<div class="mx-chips">' + chips + '</div>' : '<div class="mx-sub">مفيش كورسات مسجلة</div>') +
+    (expired ? '<div class="mx-warn">' + expired + ' كورس منتهي</div>' : '') +
+  '</div>';
+}
+function mxListHtml() {
+  var list = mxFiltered();
+  if (!list.length) return '<div class="card"><p>مفيش نتايج بالبحث ده.</p></div>';
+  var h = '<div class="mx-count">' + list.length + ' من ' + mxData().filter(function (r) { return r.group === 'Field team' || r.group === 'Safety team'; }).length + '</div>';
+  for (var i = 0; i < list.length; i++) h += mxCard(list[i]);
+  return h;
+}
+function renderMatrixList() {
+  var el = document.getElementById('mxlist');
+  if (el) el.innerHTML = mxListHtml();
+}
+
+function viewCodeGate(kind, back) {
+  var title = kind === 'matrix' ? 'HOI Matrix' : 'HOI PPE';
+  var desc = kind === 'matrix'
+    ? 'بيانات الفرق: الاسم، الكود، الرقم القومي، الموبايل، والكورسات وتواريخ انتهائها.'
+    : 'بيانات العدة والمعدات: السيريال، الماركة، وتواريخ المعايرة وانتهائها.';
+  return back +
+    '<h1>' + title + '</h1>' +
+    '<div class="card">' +
+      '<p>' + desc + '</p>' +
+      '<div class="field"><label for="codein">كود مسؤول السلامة</label>' +
+        '<input id="codein" type="password" inputmode="text" autocomplete="off" placeholder="الكود">' +
+      '</div>' +
+      (state.needUpdate
+        ? '<div class="issue bad"><b>حدّث التطبيق</b>النسخة اللي على التليفون قديمة ومش هتقدر تجيب البيانات. اقفل التطبيق وافتحه والنت شغال، أو نزّل النسخة الجديدة من الرابط اللي وصلك.</div>'
+        : (state.codeErr ? '<div class="issue bad"><b>الكود غلط</b>جرّب تاني.</div>' : '')) +
+      '<button type="button" class="btn" data-act="code-set" data-kind="' + kind + '">فتح</button>' +
+      '<p class="sub" style="margin-top:10px">' + (CONFIG.dataUrl
+        ? 'الكود عند مسؤول السلامة. أول مرة محتاج نت عشان ينزّل البيانات، وبعد كده بتتخزن على التليفون وتشتغل أوفلاين.'
+        : 'الكود عند مسؤول السلامة. البيانات متخزنة على التليفون.') + '</p>' +
+    '</div>';
+}
+
+function viewMatrix() {
+  var back = '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:12px">→ الرئيسية</button>';
+  if (!state.code) return viewCodeGate('matrix', back);
+  if (!mxData().length) {
+    return back + '<h1>HOI Matrix</h1><div class="card"><p>البيانات لسه مجابتش.</p>' +
+      '<button type="button" class="btn" data-act="data-refresh" data-kind="matrix">نزّل البيانات</button>' +
+      '<p class="sub" style="margin-top:10px">محتاج نت أول مرة. بعد كده البيانات بتتخزن على التليفون.</p></div>';
+  }
+  var g = state.matrix.grp || 'all';
+  var chips = [['all','الكل'],['field','Field team'],['safety','Safety team'],['Civil','Civil'],['Telecom','Telecom']]
+    .map(function (c) {
+      return '<button type="button" class="mx-f' + (g === c[0] ? ' on' : '') + '" data-act="mx-filter" data-val="' + c[0] + '">' + esc(c[1]) + '</button>';
+    }).join('');
+  var src = datasetFor('matrix');
+  return back +
+    '<h1>HOI Matrix</h1>' +
+    '<div class="field" style="margin-top:0"><input id="mxq" type="search" placeholder="ابحث بالاسم أو الكود أو الرقم القومي" value="' + esc(state.matrix.q) + '"></div>' +
+    '<div class="mx-filters">' + chips + '</div>' +
+    '<div class="mx-filters">' + MX_CONTRACTORS.map(function (c) {
+      return '<button type="button" class="mx-f' + (state.matrix.contr === c ? ' on' : '') + '" data-act="mx-contr" data-val="' + esc(c) + '">' + esc(c) + '</button>';
+    }).join('') + '</div>' +
+    '<div class="mx-tools">' +
+      '<button type="button" class="btn ghost" data-act="mx-nid" style="min-height:40px;font-size:14px">' + (state.matrix.nid ? 'إخفاء الأرقام القومية' : 'إظهار الأرقام القومية') + '</button>' +
+      '<button type="button" class="btn ghost" data-act="mx-lock" style="min-height:40px;font-size:14px">قفل</button>' +
+    '</div>' +
+    '<div id="mxlist">' + mxListHtml() + '</div>' +
+    (CONFIG.dataUrl ? '<div class="btn-row"><button type="button" class="btn ghost" data-act="data-refresh" data-kind="matrix">تحديث البيانات من السيرفر</button></div>' : '') +
+    '<p class="sub" style="margin:14px 2px 24px">' + (src.seed ? 'بيانات محفوظة جوه التطبيق' : 'البيانات من ملف ' + esc(src.source || '')) + ' · آخر تحديث ' + esc(src.updated || '') + '</p>';
+}
+
+/* ---------------- HOI PPE ---------------- */
+function ppeData() { return datasetFor('ppe').records || []; }
+function ppeStatus(e) {
+  var dd = mxDayDiff(e);
+  if (dd === null) return { cls: 'done', label: 'بدون تاريخ', days: null };
+  if (dd < 0) return { cls: 'bad', label: 'منتهي من ' + Math.abs(dd) + ' يوم', days: dd };
+  if (dd <= 60) return { cls: 'soon', label: 'باقي ' + dd + ' يوم', days: dd };
+  return { cls: 'ok', label: 'ساري', days: dd };
+}
+function ppeFiltered() {
+  var q = (state.ppe.q || '').trim().toLowerCase();
+  var g = state.ppe.grp || 'all';
+  var exp = state.ppe.exp || 'all';
+  return ppeData().filter(function (r) {
+    if (g === 'in' && r.g !== 'in') return false;
+    if (g === 'sub' && r.g !== 'sub') return false;
+    if (exp !== 'all') {
+      var st = ppeStatus(r.e);
+      if (exp === 'bad' && st.cls !== 'bad') return false;
+      if (exp === 'soon' && st.cls !== 'soon') return false;
+    }
+    if (!q) return true;
+    var hay = [r.i, r.a, r.b, r.s, r.p, r.cs, r.c, r.o, r.d, r.inv].join(' ').toLowerCase();
+    return hay.indexOf(q) >= 0;
+  });
+}
+function ppeCard(r) {
+  var st = ppeStatus(r.e);
+  var rows = '';
+  function row(lab, val, mono) {
+    if (!val) return '';
+    return '<span>' + esc(lab) + ' <b class="' + (mono ? 'mono ltr' : '') + '">' + esc(val) + '</b></span>';
+  }
+  rows += row('سيريال', r.s, true);
+  rows += row('بليت', r.p, true);
+  rows += row('شهادة', r.c, false);
+  rows += row('آخر معايرة', r.k, false);
+  rows += row('تنتهي', r.e, false);
+  rows += row('صنع', r.m, false);
+  var who = [r.b, r.d, r.o].filter(function (x) { return !!x; }).join(' · ');
+  return '<div class="mx-card">' +
+    '<div class="mx-head"><span class="mx-name">' + esc(r.i || '-') +
+      (r.a ? ' <span class="ppe-ar">' + esc(r.a) + '</span>' : '') + '</span>' +
+      '<span class="mx-chip ' + st.cls + '">' + esc(st.label) + '</span></div>' +
+    (who ? '<div class="mx-sub">' + esc(who) + '</div>' : '') +
+    '<div class="ppe-rows">' + rows + '</div>' +
+  '</div>';
+}
+function ppeListHtml() {
+  var all = ppeFiltered();
+  var lim = state.ppe.limit || 40;
+  if (!all.length) return '<div class="card"><p>مفيش عدة بالبحث ده.</p></div>';
+  var h = '<div class="mx-count">' + all.length + ' نتيجة' + (all.length > lim ? ' · بنعرض أول ' + lim : '') + '</div>';
+  for (var i = 0; i < Math.min(all.length, lim); i++) h += ppeCard(all[i]);
+  if (all.length > lim) h += '<div class="btn-row"><button type="button" class="btn ghost" data-act="ppe-more">عرض المزيد</button></div>';
+  return h;
+}
+function renderPPEList() {
+  var el = document.getElementById('ppelist');
+  if (el) el.innerHTML = ppeListHtml();
+}
+function viewPPE() {
+  if (!state.code) return viewCodeGate('ppe', '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:12px">→ الرئيسية</button>');
+  if (!ppeData().length) {
+    return '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:12px">→ الرئيسية</button>' +
+      '<h1>HOI PPE</h1><div class="card"><p>بيانات العدة لسه مجابتش.</p>' +
+      '<button type="button" class="btn" data-act="data-refresh" data-kind="ppe">نزّل البيانات</button>' +
+      '<p class="sub" style="margin-top:10px">محتاج نت أول مرة. بعد كده البيانات بتتخزن على التليفون.</p></div>';
+  }
+  var g = state.ppe.grp || 'all';
+  var exp = state.ppe.exp || 'all';
+  var all = ppeData();
+  var bad = 0, soon = 0;
+  all.forEach(function (r) {
+    var st = ppeStatus(r.e);
+    if (st.cls === 'bad') bad++;
+    else if (st.cls === 'soon') soon++;
+  });
+  function chip(val, label, on) {
+    return '<button type="button" class="mx-f' + (on ? ' on' : '') + '" data-act="ppe-filter" data-val="' + val + '">' + esc(label) + '</button>';
+  }
+  var src = datasetFor('ppe');
+  return '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:12px">→ الرئيسية</button>' +
+    '<h1>HOI PPE</h1>' +
+    '<p class="sub">' + all.length + ' عدة · <b style="color:#a3271d">' + bad + ' منتهي</b> · <b style="color:#7a5a00">' + soon + ' بينتهي في 60 يوم</b></p>' +
+    '<div class="field" style="margin-top:8px"><input id="ppeq" type="search" placeholder="ابحث بالسيريال أو الكود أو الاسم أو الماركة" value="' + esc(state.ppe.q) + '"></div>' +
+    '<div class="mx-filters">' +
+      chip('all', 'الكل', g === 'all') + chip('in', 'In House', g === 'in') + chip('sub', 'Subcontractor', g === 'sub') +
+      chip('bad', 'منتهي', exp === 'bad') + chip('soon', 'بينتهي قريب', exp === 'soon') +
+    '</div>' +
+    '<div id="ppelist">' + ppeListHtml() + '</div>' +
+    (CONFIG.dataUrl ? '<div class="btn-row"><button type="button" class="btn ghost" data-act="data-refresh" data-kind="ppe">تحديث البيانات من السيرفر</button></div>' : '') +
+    '<p class="sub" style="margin:14px 2px 24px">' + (src.seed ? 'بيانات محفوظة جوه التطبيق' : 'البيانات من ملف ' + esc(src.source || '')) + ' · آخر تحديث ' + esc(src.updated || '') + '</p>';
+}
