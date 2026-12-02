@@ -7,6 +7,8 @@
   var TRACK_SOURCE = 'server';        // 'server' (دالة track-get) أو 'mock' (بيانات تجريبية)
   var TRACK_URL = 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/track-get';
   var REFRESH_MS = 60000;             // مرة كل 60 ثانية، لعربية واحدة بس
+  var PENDING_POLL_MS = 3000;         // لسه مفيش بيانات: بنسأل تاني كل 3 ثواني
+  var PENDING_MAX_MS = 30000;         // وبعد 30 ثانية بنوقف ونقول للمستخدم جرّب تاني
   /* الأكونتات اللي دالة track-get بتدوّر فيها بالترتيب: HOI ثم Cycle (Contractor 3) ثم DAM
      ثم أكونت اللوحة الواحدة 9353. أول أكونت يلاقي اللوحة هو اللي بيرجع، والاختيار ده جوّه الدالة. */
 
@@ -84,7 +86,8 @@
   var T = fresh();
   function fresh() {
     return { code: '', unlocked: false, codeErr: '', busy: false, plate: '', res: null, err: '', timer: null,
-             map: null, marker: null, shown: '', seq: 0, checking: false };
+             map: null, marker: null, shown: '', seq: 0, checking: false,
+             polling: false, pollStart: 0, pollTimer: null, pendingTimeout: false };
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
@@ -174,12 +177,24 @@
     return '<a class="btn tk-gmaps" id="tk_gmaps" href="' + esc(u) + '" target="_blank" rel="noopener">افتح في جوجل ماب</a>';
   }
 
+  function loadingHtml() {
+    return '<div class="card tk-loading" id="tk_loading" style="margin-top:12px">' +
+      '<span class="tk-spin" aria-hidden="true"></span>' +
+      '<b>بجيبها…</b>' +
+      '<span class="sub">بنسأل البوابة كل 3 ثواني لحد ما موقع العربية ييجي.</span>' +
+      '</div>';
+  }
+  function timeoutHtml() {
+    return '<div class="issue" style="margin-top:12px"><b>لسه مفيش بيانات للعربية دي</b>البوابة ما رجّعتش موقعها في 30 ثانية. جرّب تاني بعد شوية.</div>' +
+      '<button type="button" class="btn" data-tk="retry" style="margin-top:10px">جرّب تاني</button>';
+  }
+
   function resultHtml() {
     var r = T.res;
-    if (T.busy && !r) return '<div class="card"><p>بندوّر على العربية...</p></div>';
+    if (T.busy && !r) return loadingHtml();
     if (T.err) return '<div class="issue bad" style="margin-top:12px"><b>' + esc(T.err) + '</b></div>';
     if (!r) return '';
-    if (r.pending) return '<div class="issue" style="margin-top:12px"><b>بيانات العربية لسه بتتجاب من البوابة</b>استنى التحديث التلقائي أو جرّب تاني بعد شوية.</div>';
+    if (r.pending) return T.pendingTimeout ? timeoutHtml() : loadingHtml();
     if (!r.found) return '<div class="issue bad" style="margin-top:12px"><b>العربية دي مش موجودة على أكونتات الشركة</b></div>';
     var st = STATUS[r.status] || [r.status || '-', 'warn'];
     return '<div class="card tk-card" id="tk_card">' +
@@ -226,7 +241,25 @@
     setTimeout(function () { if (T.map) T.map.invalidateSize(); }, 80);
   }
   function killMap() { if (T.map) { try { T.map.remove(); } catch (e) {} } T.map = null; T.marker = null; }
-  function stopTimer() { if (T.timer) { clearTimeout(T.timer); T.timer = null; } T.seq++; }
+  function stopPoll() { if (T.pollTimer) { clearTimeout(T.pollTimer); T.pollTimer = null; } T.polling = false; }
+  function stopTimer() { stopPoll(); if (T.timer) { clearTimeout(T.timer); T.timer = null; } T.seq++; }
+  /* البوابة لسه ما جابتش البيانات: بنسأل كل 3 ثواني لحد 30 ثانية، والنتيجة بتظهر لوحدها */
+  function startPoll() {
+    stopPoll();
+    T.polling = true; T.pollStart = Date.now(); T.pendingTimeout = false;
+    T.pollTimer = setTimeout(pollPending, PENDING_POLL_MS);
+  }
+  function pollPending() {
+    if (!T.polling) return;
+    var my = T.seq;
+    trackFetch(T.plate, T.code).then(function (r) {
+      if (my !== T.seq || !T.polling) return;
+      if (r && r.ok && r.found) { stopPoll(); T.res = r; T.shown = T.plate; paintOut(); drawMap(); schedule(); return; }
+      if (r && r.ok && !r.pending) { stopPoll(); T.res = r; paintOut(); return; }
+      if (Date.now() - T.pollStart >= PENDING_MAX_MS) { stopPoll(); T.pendingTimeout = true; paintOut(); return; }
+      T.pollTimer = setTimeout(pollPending, PENDING_POLL_MS);
+    });
+  }
   function schedule() {
     stopTimer();
     var my = T.seq;
@@ -239,7 +272,8 @@
       if (!r || !r.ok) { schedule(); return; }   // خطأ مؤقت: بنسيب المحاولة الجاية
       var wasFound = !!(T.res && T.res.found);
       if (!r.found) {
-        if (wasFound || !T.res || !!T.res.pending !== !!r.pending) { killMap(); T.res = r; paintOut(); }
+        killMap(); T.res = r; paintOut();
+        if (r.pending) { startPoll(); return; }
         schedule(); return;
       }
       if (!wasFound) { T.res = r; paintOut(); drawMap(); schedule(); return; }
@@ -298,8 +332,8 @@
         if (r && r.reason === 'badcode') { T.unlocked = false; T.code = ''; T.codeErr = 'الكود غلط'; rerender(); return; }
         T.err = 'مقدرناش نوصل للخدمة. جرّب تاني بعد شوية.'; T.res = null; paintOut(); return;
       }
-      T.res = r; T.shown = plate; paintOut();
-      if (r.found) { drawMap(); schedule(); } else if (r.pending) { schedule(); }
+      T.res = r; T.shown = plate; T.pendingTimeout = false; paintOut();
+      if (r.found) { drawMap(); schedule(); } else if (r.pending) { startPoll(); }
     });
   }
   function paintOut() {
@@ -331,7 +365,7 @@
       var pi = document.getElementById('tk_plate');
       if (pi) pi.value = p;
       T.plate = p; hideList(); lookup();
-    } else if (a === 'go') lookup();
+    } else if (a === 'go' || a === 'retry') lookup();
   });
   document.addEventListener('input', function (e) {
     if (e.target && e.target.id === 'tk_plate') liveSearch();
