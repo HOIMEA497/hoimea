@@ -490,7 +490,8 @@ function riskEnsure() {
   if (!Array.isArray(r.f99.strokes)) r.f99.strokes = [];
   return r;
 }
-function riskItemStep(i) { return RISK_LINK[i + 1] || ('rk' + (i + 1 < 10 ? '0' : '') + (i + 1)); }
+var RISK_NOPHOTO = { 9: 1, 10: 1, 11: 1, 13: 1, 14: 1, 16: 1 };
+function riskItemStep(i) { if (RISK_NOPHOTO[i + 1]) return null; return RISK_LINK[i + 1] || ('rk' + (i + 1 < 10 ? '0' : '') + (i + 1)); }
 function riskAnswer(i) { return riskEnsure().a[i + 1] || ''; }
 function riskAnsweredCount() { var n = 0; for (var i = 0; i < RISK_ITEMS.length; i++) if (riskAnswer(i)) n++; return n; }
 function riskComplete() { var r = riskEnsure(); return !!r.legacy || riskAnsweredCount() === RISK_ITEMS.length; }
@@ -516,9 +517,9 @@ function riskChoiceLabel(v) { var k = RISK_KEYS.indexOf(v); return k >= 0 ? RISK
 function riskBuildSteps() {
   RISK_ITEMS.forEach(function (it, i) {
     var id = riskItemStep(i);
-    if (RISK_LINK[i + 1]) return;
+    if (!id || RISK_LINK[i + 1]) return;
     if (STEPS.some(function (s) { return s.id === id; })) return;
-    STEPS.push({ id: id, folder: 'RiskPhotos', title: 'تقييم المخاطر ' + (i + 1) + ' - ' + it.n, min: 1, max: 8, rk: i + 1,
+    STEPS.push({ id: id, folder: 'RiskPhotos', title: 'تقييم المخاطر ' + (i + 1) + ' - ' + it.n, min: 1, max: 30, rk: i + 1,
       shoot: 'صوّر بند «' + it.n + '» في الموقع. الصورة لازم توضح الشغل ده نفسه، مش صورة عامة.' });
   });
   RISK_LINK_STEPS();
@@ -554,6 +555,7 @@ function riskSyncSteps() {
   var sorted = {};
   RISK_ITEMS.forEach(function (it, i) {
     var sid = riskItemStep(i);
+    if (!sid) return;
     (sorted[sid] = sorted[sid] || []).push(i + 1);
   });
   Object.keys(sorted).forEach(function (sid) {
@@ -600,18 +602,27 @@ function riskList(a) { return a.length ? '<ul class="rul">' + a.map(function (x)
 function riskRt(t) {
   return '<div class="rrt"><span>الشدة ' + t[0] + '</span><span>الاحتمالية ' + t[1] + '</span><span class="s">التقييم ' + t[2] + '</span></div>';
 }
+function riskBigUrl(sh) {
+  if (!sh._big) { try { sh._big = sh.blob ? URL.createObjectURL(sh.blob) : (sh.thumb || sh.url); } catch (e) { sh._big = sh.thumb || sh.url; } }
+  return sh._big || sh.thumb || sh.url;
+}
 function riskPhotoLine(i, v) {
   var sid = riskItemStep(i);
+  if (!sid) return '';
   var st = stepById(sid);
-  if (!v) return '<div class="rph wait">اختار الإجابة. لو مطابق أو غير مطابق هتتطلب صورة لبند «' + esc(RISK_ITEMS[i].n) + '».</div>';
+  if (!v) return '<div class="rph wait">اختار الإجابة. لو مطابق أو غير مطابق، الصور بتتطلب من خطوة «' + esc(st ? st.title : '') + '» في الخطوات.</div>';
   if (v === 'na') return '<div class="rph na">خارج نطاق العمل: مش مطلوب صور للبند ده.</div>';
   var n = countFor(sid), min = st ? st.min : 1;
   var ok = n >= min;
-  var linked = !!RISK_LINK[i + 1];
-  return '<div class="rph ' + (ok ? 'ok' : 'req') + '">' +
-    (linked ? 'الصور من خطوة «' + esc(st.title) + '» ' : 'مطلوب صورة لبند «' + esc(RISK_ITEMS[i].n) + '» ') +
-    '<b>(' + n + '/' + min + ')</b>' +
-    '<button type="button" class="btn secondary rphbtn" data-act="open-step" data-step="' + sid + '">' + (ok ? 'فتح الخطوة' : '📷 صوّر') + '</button></div>';
+  var shots = shotsFor(sid);
+  var h = '<div class="rph ' + (ok ? 'ok' : 'req') + '">' +
+    (ok ? 'صور الباكدج من خطوة «' + esc(st.title) + '» ' : 'الصور بتتطلب من خطوة «' + esc(st.title) + '» ') +
+    '<b>(' + n + ')</b>' +
+    '<button type="button" class="btn secondary rphbtn" data-act="open-step" data-step="' + sid + '">فتح الخطوة</button></div>';
+  if (shots.length) {
+    h += '<div class="rpics">' + shots.map(function (sh) { return '<img src="' + riskBigUrl(sh) + '" alt="">'; }).join('') + '</div>';
+  }
+  return h;
 }
 function viewRisk() {
   var r = riskEnsure();
@@ -691,10 +702,16 @@ function viewF99() {
   if (f.rescue && people.indexOf(f.rescue) < 0) people = [f.rescue].concat(people);
   function ro(l, v) { return '<div class="f99r"><div class="f99l">' + l + '</div><div class="f99v">' + esc(v || '-') + '</div></div>'; }
   function inp(l, key, ph) { return '<div class="field"><label>' + l + '</label><input data-f99="' + key + '" value="' + esc(f[key] || '') + '" placeholder="' + (ph || '') + '"></div>'; }
+  function sel(l, key) {
+    var ps = people.slice();
+    if (f[key] && ps.indexOf(f[key]) < 0) ps = [f[key]].concat(ps);
+    return '<div class="field"><label>' + l + '</label><select data-f99="' + key + '"><option value="">اختار الاسم</option>' +
+      ps.map(function (n) { return '<option value="' + esc(n) + '"' + (f[key] === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></div>';
+  }
   var h = '<h1>خطة طوارئ الموقع</h1><p class="sub">HOI-QHS-F99 · إلزامية قبل الخطوات · الأرقام والبيانات الأساسية بتتعبى لوحدها</p>';
   h += '<div class="card f99">' +
     ro('رقم الموقع', m.siteName) + ro('التاريخ', fmtDate(m.date || todayISO())) +
-    ro('اسم المشروع', F99_FIXED.project) + ro('اسم المسؤول', m.officer) +
+    ro('اسم المشروع', F99_FIXED.project) + ro('اسم المسؤول', m.engineer) +
     '</div><div class="card f99">' +
     ro('ارقام الطوارئ الرئيسية ( الاسعاف – الشرطه –المطافى)', F99_FIXED.emerg) +
     ro('رقم الطوارئ الخاص بالشركة', F99_FIXED.company) + '</div>';
@@ -704,7 +721,7 @@ function viewF99() {
     '<div class="field"><label>المسؤول عن الانقاذ داخل الموقع</label><select data-f99="rescue"><option value="">اختار الاسم</option>' +
     people.map(function (n) { return '<option value="' + esc(n) + '"' + (f.rescue === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' +
     ((typeof teamList === 'function' && !teamList().length) ? '<p class="sub">مفيش أسماء فريق في بيانات الموقع. ارجع لبيانات الموقع وضيف الفريق.</p>' : '') + '</div>' +
-    inp('المسؤول عن اخلاء الموقع', 'evac') + inp('المسؤول عن الاسعافات الاوليه', 'firstaid') + inp('المسؤول عن مكافحه الحريق', 'fire') +
+    sel('المسؤول عن اخلاء الموقع', 'evac') + sel('المسؤول عن الاسعافات الاوليه', 'firstaid') + sel('المسؤول عن مكافحه الحريق', 'fire') +
     inp('نقطة التجمع', 'assembly', 'اكتب مكان نقطة التجمع') +
     '<div class="field"><label>المسافة المقدرة (كم)</label><input data-f99="dist" inputmode="decimal" value="' + esc(f.dist || '') + '" placeholder="مثال: 12"></div>' +
     '<div class="field"><label>الوقت المتوقع للوصول (دقيقة)</label><input data-f99="eta" inputmode="numeric" value="' + esc(f.eta || '') + '" placeholder="مثال: 20"></div>' +
@@ -843,7 +860,7 @@ function riskTextLines() {
   RISK_ITEMS.forEach(function (it, i) {
     var v = riskAnswer(i);
     var sid = riskItemStep(i);
-    var extra = v === 'na' ? '' : (' · صور: ' + countFor(sid) + ' (' + stepById(sid).title + ')');
+    var extra = (v === 'na' || !sid) ? '' : (' · صور: ' + countFor(sid) + ' (' + stepById(sid).title + ')');
     L.push((i + 1) + '. ' + it.n + ' [' + it.h.join(' / ') + '] -> ' + riskChoiceLabel(v) + extra);
   });
   r.extra.forEach(function (e, k) {
@@ -854,7 +871,7 @@ function riskTextLines() {
 function f99Lines() {
   var f = riskEnsure().f99, m = state.meta;
   return [
-    ['رقم الموقع', m.siteName], ['التاريخ', fmtDate(m.date || todayISO())], ['اسم المشروع', F99_FIXED.project], ['اسم المسؤول', m.officer],
+    ['رقم الموقع', m.siteName], ['التاريخ', fmtDate(m.date || todayISO())], ['اسم المشروع', F99_FIXED.project], ['اسم المسؤول', m.engineer],
     ['ارقام الطوارئ الرئيسية', F99_FIXED.emerg], ['رقم الطوارئ الخاص بالشركة', F99_FIXED.company],
     ['اقرب مستشفى للموقع', f.hospital], ['اسم السائق ورقمه', ((m.driver || '') + ' ' + (f.phone || '')).trim()],
     ['المسؤول عن الانقاذ داخل الموقع', f.rescue], ['المسؤول عن اخلاء الموقع', f.evac],

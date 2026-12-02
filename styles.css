@@ -330,3 +330,5 @@ p{margin:6px 0}
 .skw{padding:10px 14px;border-radius:10px;border:1.5px solid #7a869a;background:#fff;font:inherit}
 .skw.on{background:#0b5fa5;color:#fff;border-color:#0b5fa5}
 .skprev{width:100%;max-width:240px;display:block;margin:0 auto 8px;border:1px solid #b7c2cc;border-radius:8px;background:#fff}
+.rpics{margin-top:8px;display:flex;flex-direction:column;gap:8px}
+.rpics img{width:100%;height:auto;display:block;border-radius:10px;border:1px solid #b7c2cc}
