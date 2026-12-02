@@ -90,7 +90,18 @@ var Helpers = (function () {
     } catch (e) { return ''; }
   }
 
-  return { stampText: stampText, stampFile: stampFile, analyze: analyze, sha256: sha256 };
+  /* نسخة معاينة مصغرة (عرض 1280) للتقرير بس: الإكسل والـPDF مش محتاجين صورة الكاميرا كاملة */
+  async function preview(file) {
+    var bmp = await createImageBitmap(file);
+    var scale = Math.min(1, 1280 / bmp.width);
+    var w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+    var c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    if (bmp.close) bmp.close();
+    return await new Promise(function (res) { c.toBlob(res, 'image/jpeg', 0.9); });
+  }
+  return { stampText: stampText, stampFile: stampFile, analyze: analyze, sha256: sha256, preview: preview };
 })();
 
 /* ============================================================

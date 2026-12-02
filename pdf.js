@@ -168,7 +168,7 @@ var ReportPdf = (function () {
     for (var i = 0; i < group.length; i++) {
       var sh = group[i];
       var bmp = null;
-      try { bmp = await createImageBitmap(sh.stamp || sh.blob); } catch (e) { bmp = null; }
+      try { bmp = await createImageBitmap(sh.prev || sh.stamp || sh.blob); } catch (e) { bmp = null; }
       imgs.push({ sh: sh, bmp: bmp });
     }
     var drawH = 0;
@@ -262,8 +262,17 @@ var ReportPdf = (function () {
   /* ---------- إدارة الصفحات ---------- */
   var pages = [], state = null;
 
+  var encs = [], onEnc = null;
+  /* الصفحة لما تخلص: الفوتر بيتحط (مش بيعتمد على عدد الصفحات) وترميز الـJPEG يبدأ فوراً
+     في الخلفية، فبيتوازى مع رسم الصفحات اللي بعدها */
   function flush(s) {
-    if (s && s.canvas) pages.push(s.canvas);
+    if (s && s.canvas) {
+      pages.push(s.canvas);
+      footer(s, pages.length);
+      encs.push(new Promise(function (res) {
+        s.canvas.toBlob(function (b) { if (onEnc) onEnc(); res(b); }, 'image/jpeg', 0.82);
+      }));
+    }
   }
 
   function startPage() {
@@ -279,12 +288,15 @@ var ReportPdf = (function () {
   /* ---------- PDF ---------- */
   function str(s) { return new TextEncoder().encode(s); }
 
-  async function makePdf(canvases, wPt, hPt) {
+  async function makePdf(canvases, wPt, hPt, onProg) {
     var chunks = [], len = 0;
     function push(u8) { chunks.push(u8); len += u8.length; }
     function pushStr(s) { push(str(s)); }
 
     var n = canvases.length;
+    /* ترميز كل الصفحات JPEG مع بعض (المتصفح بيوزعها على أكتر من نواة)، بدل صفحة ورا صفحة */
+    var blobs = await Promise.all(encs);
+    if (onProg) onProg(1);
     var objCount = 2 + n * 3;
     var offsets = new Array(objCount + 1).fill(0);
 
@@ -304,7 +316,7 @@ var ReportPdf = (function () {
 
     for (var k = 0; k < n; k++) {
       var pageNum = 3 + k * 3, contentNum = pageNum + 1, imgNum = pageNum + 2;
-      var blob = await new Promise(function (res) { canvases[k].toBlob(res, 'image/jpeg', 0.82); });
+      var blob = blobs[k];
       var bytes = new Uint8Array(await blob.arrayBuffer());
       var cw = canvases[k].width, ch = canvases[k].height;
 
@@ -335,9 +347,10 @@ var ReportPdf = (function () {
     return new Blob([out], { type: 'application/pdf' });
   }
 
-  async function build() {
+  async function build(onProg) {
     S = window.__app.state;
-    pages = [];
+    var stepsDone = 0;
+    pages = []; encs = []; onEnc = null;
     startPage();
     headerBlock(state);
     summaryBlock(state);
@@ -357,6 +370,7 @@ var ReportPdf = (function () {
           barPending = false;
         }
         await stepBlock(fsteps[si]);
+        stepsDone++; if (onProg) onProg(0.6 * stepsDone / STEPS.length);
       }
     }
 
@@ -365,14 +379,8 @@ var ReportPdf = (function () {
       'وكل صورة في الفولدرات عليها ختم التاريخ والساعة بس. بصمة sha256 لكل صورة في INDEX.txt.', W - M, state.y + 10, 7.5, GRAY, 'right');
     flush(state);
 
-    var total = pages.length;
     var saved = pages;
-    for (var i = 0; i < total; i++) {
-      var g2 = saved[i].getContext('2d');
-      g2.scale(1, 1);
-      footer({ g: g2 }, i + 1, total);
-    }
-    return await makePdf(saved, W, H);
+    return await makePdf(saved, W, H, onProg);
   }
 
   return { build: build };

@@ -194,7 +194,7 @@ var state = {
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
 var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
-var APP_VER = '30';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
+var APP_VER = '31';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
 
 /* الباكدج الشغال والباكدجات المقفولة.
    الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
@@ -908,7 +908,7 @@ function viewExport() {
 
   if (exportState.busy) {
     html += '<div class="card"><b>بنجهّز الملف...</b><div class="progress"><i id="expbar" style="width:0"></i></div>' +
-      '<p class="sub" id="exptext">بنجمع الصور</p></div>';
+      '<p class="sub" id="exptext">بنجهّز الملف...</p></div>';
   } else if (exportState.blob) {
     html += '<div class="card"><b>الملف جاهز</b>' +
       '<p class="mono ltr">' + esc(exportState.name) + ' · ' + fmtSize(exportState.blob.size) + '</p>' +
@@ -1248,7 +1248,29 @@ function finishShot(rec, f) {
     } else if (state.screen === 'step' || state.screen === 'steps' || state.screen === 'export') {
       render();
     }
+    prepExportAssets(rec);
   });
+}
+
+/* تجهيز مسبق لحاجتين بيستخدمهم تجهيز الملف: CRC الملفين (للزيب) ونسخة معاينة
+   مصغرة للتقرير. بيتعملوا في الخلفية بعد التصوير عشان تجهيز الملف مايعملهمش وقت الانتظار.
+   المعاينة بتدخل في الإكسل والـPDF بس. الأصل والصورة المختومة في الزيب مش بيتلمسوا. */
+function prepExportAssets(rec) {
+  return queueCaptureJob(async function () {
+    try { await crcOfBlob(rec.blob); if (rec.stamp) await crcOfBlob(rec.stamp); } catch (e) {}
+    if (!rec.prev) {
+      try { rec.prev = await Helpers.preview(rec.stamp || rec.blob); } catch (e) { rec.prev = null; }
+      if (rec.prev && db) { try { await idbPut('shots', rec); } catch (e2) {} }
+    }
+  });
+}
+async function ensureExportAssets(onProgress) {
+  var n = state.shots.length;
+  for (var i = 0; i < n; i++) {
+    var s = state.shots[i];
+    if (!s.prev) { try { s.prev = await Helpers.preview(s.stamp || s.blob); } catch (e) { s.prev = null; } }
+    if (onProgress) onProgress(i + 1, n);
+  }
 }
 
 function revokePreviewUrl() {
@@ -1311,10 +1333,36 @@ var CRC_TABLE = (function () {
   }
   return t;
 })();
+/* نفس CRC32 بالظبط، بس بيقرا 8 بايت في الدورة (أسرع بكتير على الموبايل) */
+var CRC_T8 = (function () {
+  var t = [CRC_TABLE];
+  for (var k = 1; k < 8; k++) {
+    var p = t[k - 1], cur = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) cur[n] = (p[n] >>> 8) ^ CRC_TABLE[p[n] & 0xFF];
+    t.push(cur);
+  }
+  return t;
+})();
 function crc32(u8) {
-  var c = 0xFFFFFFFF;
-  for (var i = 0; i < u8.length; i++) c = CRC_TABLE[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+  var T0 = CRC_T8[0], T1 = CRC_T8[1], T2 = CRC_T8[2], T3 = CRC_T8[3], T4 = CRC_T8[4], T5 = CRC_T8[5], T6 = CRC_T8[6], T7 = CRC_T8[7];
+  var c = 0xFFFFFFFF, i = 0, n = u8.length, lim = n - 7;
+  while (i < lim) {
+    var a = (c ^ (u8[i] | (u8[i + 1] << 8) | (u8[i + 2] << 16) | (u8[i + 3] << 24))) >>> 0;
+    c = T7[a & 0xFF] ^ T6[(a >>> 8) & 0xFF] ^ T5[(a >>> 16) & 0xFF] ^ T4[a >>> 24] ^
+        T3[u8[i + 4]] ^ T2[u8[i + 5]] ^ T1[u8[i + 6]] ^ T0[u8[i + 7]];
+    i += 8;
+  }
+  for (; i < n; i++) c = T0[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
   return (c ^ 0xFFFFFFFF) >>> 0;
+}
+/* CRC بتتحسب مرة واحدة لكل ملف وتتخزن (بتتحسب في الخلفية بعد التصوير) */
+var crcCache = new WeakMap();
+async function crcOfBlob(blob) {
+  var got = crcCache.get(blob);
+  if (got !== undefined) return got;
+  var v = crc32(new Uint8Array(await blob.arrayBuffer()));
+  crcCache.set(blob, v);
+  return v;
 }
 function dosDateTime(d) {
   var time = ((d.getHours() & 31) << 11) | ((d.getMinutes() & 63) << 5) | ((Math.floor(d.getSeconds() / 2)) & 31);
@@ -1326,8 +1374,8 @@ async function buildZip(entries, onProgress) {
   var parts = [], central = [], offset = 0, done = 0;
   for (var i = 0; i < entries.length; i++) {
     var e = entries[i];
-    var buf = new Uint8Array(await e.blob.arrayBuffer());
-    var crc = crc32(buf);
+    var crc = await crcOfBlob(e.blob);
+    var buf = { length: e.blob.size };
     var nameB = enc.encode(e.path);
     var dt = dosDateTime(e.date || new Date());
 
@@ -1372,7 +1420,6 @@ async function buildZip(entries, onProgress) {
     offset += lh.length + buf.length;
     done++;
     if (onProgress) onProgress(done, entries.length);
-    buf = null;
   }
   var centralSize = 0;
   for (var j = 0; j < central.length; j++) centralSize += central[j].length;
@@ -1491,16 +1538,31 @@ async function doBuild() {
   if (exportState.busy) return;
   exportState.busy = true; exportState.blob = null; exportState.err = '';
   render();
+  var T0 = Date.now();
+  function prog(txt, frac) {
+    var bar = document.getElementById('expbar');
+    var t = document.getElementById('exptext');
+    if (bar) bar.style.width = Math.max(2, Math.min(100, Math.round(frac * 100))) + '%';
+    if (t) t.textContent = txt;
+  }
   try {
+    prog('بنخلّص تجهيز الصور...', 0.02);
     await settlePending();
+    await ensureExportAssets();
     var folder = pkgFolderName();
     var entries = [];
     var idxBlob = new Blob([buildIndexText()], { type: 'text/plain;charset=utf-8' });
     entries.push({ path: folder + '/INDEX.txt', blob: idxBlob, date: new Date() });
-    entries.push({ path: folder + '/REPORT.xlsx', blob: await buildReportXlsx(), date: new Date() });
-    try {
-      entries.push({ path: folder + '/REPORT.pdf', blob: await ReportPdf.build(), date: new Date() });
-    } catch (e) { /* لو الـ PDF فشل، الزيب يكمل بالإكسل */ }
+    /* الإكسل والـPDF بيتبنوا مع بعض: ترميز الصفحات والصور بيشتغل على أكتر من نواة */
+    var xlDone = false, pdfFrac = 0;
+    function repProg() { prog('بنجهّز التقرير: إكسل ' + (xlDone ? '✓' : '...') + ' · PDF ' + Math.round(pdfFrac * 100) + '%', 0.05 + 0.5 * ((xlDone ? 0.3 : 0) + 0.7 * pdfFrac)); }
+    repProg();
+    var res = await Promise.all([
+      buildReportXlsx().then(function (b) { xlDone = true; repProg(); return b; }),
+      ReportPdf.build(function (f) { pdfFrac = f; repProg(); }).catch(function () { return null; }) /* لو الـPDF فشل، الزيب يكمل بالإكسل */
+    ]);
+    entries.push({ path: folder + '/REPORT.xlsx', blob: res[0], date: new Date() });
+    if (res[1]) entries.push({ path: folder + '/REPORT.pdf', blob: res[1], date: new Date() });
     var ordered = [];
     FOLDERS.forEach(function (f) {
       state.shots.filter(function (s) { return s.folder === f; })
@@ -1512,15 +1574,13 @@ async function doBuild() {
       entries.push({ path: folder + '/_Original/' + s.folder + '/' + s.name, blob: s.blob, date: new Date(s.ts) });
     });
     var zip = await buildZip(entries, function (d, total) {
-      var bar = document.getElementById('expbar');
-      var txt = document.getElementById('exptext');
-      if (bar) bar.style.width = Math.round(d / total * 100) + '%';
-      if (txt) txt.textContent = 'بنجمع الصور ' + d + ' من ' + total;
+      prog('بنجمع الملف ' + d + ' من ' + total, 0.55 + 0.45 * d / total);
     });
     var name = folder.replace(/\s+/g, '_') + '.zip';
     exportState.blob = zip;
     exportState.name = name;
     exportState.busy = false;
+    exportState.ms = Date.now() - T0;
     render();
     toast('الملف جاهز');
   } catch (err) {
@@ -1608,6 +1668,7 @@ async function doSendReport() {
   render();
   try {
     await settlePending();
+    await ensureExportAssets();
     var blob = await buildReportXlsx();
     var fd = new FormData();
     var nm = 'REPORT-' + pkgFolderName().replace(/\s+/g, '_') + '.xlsx';

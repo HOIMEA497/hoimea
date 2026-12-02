@@ -427,7 +427,7 @@ async function buildReportXlsx() {
         for (var g = 0; g < group.length; g++) {
           var sh = group[g];
           var t = null;
-          try { t = await XLSXBuilder.thumb(sh.stamp || sh.blob, 640); } catch (e) { t = null; }
+          try { t = await XLSXBuilder.thumb(sh.prev || sh.stamp || sh.blob, 640); } catch (e) { t = null; }
           if (!t) continue;
           var ratio = t.h / t.w;
           var spanCm = 0;
