@@ -187,6 +187,8 @@ var state = {
   sentAt: 0,        // وقت آخر إرسال ناجح لتقرير الإكسل
   sending: false,
   sendErr: '',
+  sendMsg: '',
+  sendPct: 0,
   code: '',
   codeErr: false,
   needUpdate: false,   // السيرفر رفض طريقة المصادقة القديمة: النسخة قديمة
@@ -194,7 +196,7 @@ var state = {
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
 var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
-var APP_VER = '31';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
+var APP_VER = '32';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
 
 /* الباكدج الشغال والباكدجات المقفولة.
    الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
@@ -896,7 +898,7 @@ function viewExport() {
       '<div class="issue warn">سيتم ارسال التقرير وبدء باكدج جديد</div>' +
       '<div class="btn-row"><button type="button" class="btn" style="font-size:17px" data-act="send-report"' +
       (state.sending ? ' disabled' : '') + '>ارسل التقرير وابدء باكدج جديد</button></div>' +
-      (state.sending ? '<div class="issue"><b>بنبعت التقرير</b>استنى شوية...</div>' : '') +
+      (state.sending ? '<div class="issue"><b>بنبعت التقرير</b><span id="sendtxt">' + esc(state.sendMsg || 'بنجهّز التقرير...') + '</span><div class="progress" style="margin-top:8px"><i id="sendbar" style="width:' + (state.sendPct || 0) + '%"></i></div></div>' : '') +
       (state.sentAt && !state.sending ? '<div class="issue ok"><b>اتبعث</b>تقرير الإكسل وصل في ' + esc(new Date(state.sentAt).toLocaleString('ar-EG')) + '</div>' : '') +
       (state.sendErr && !state.sending ? '<div class="issue bad"><b>مش اتبعت</b>' + esc(state.sendErr) +
         '<button type="button" class="btn ghost" style="min-height:36px;margin-top:6px" data-act="send-report">جرّب تاني</button></div>' : '') +
@@ -1661,14 +1663,53 @@ window.__saveFailed = function () {
 
 
 /* إرسال تقرير الإكسل لوحده (خفيف، بالصور جوّاه) على السيرفر عشان يوصل للمسؤول */
+/* رفع التقرير: XHR عشان نعرف نسبة الرفع الحقيقية، ومهلة واضحة بدل انتظار مالوش آخر */
+var SEND_STALL_MS = 25000, SEND_REPLY_MS = 45000, SEND_MAX_MS = 150000;
+function sendProg(msg, pct) {
+  state.sendMsg = msg; if (pct != null) state.sendPct = pct;
+  var t = document.getElementById('sendtxt'), b = document.getElementById('sendbar');
+  if (t) t.textContent = msg;
+  if (b && pct != null) b.style.width = pct + '%';
+}
+function postReport(url, fd, headers) {
+  return new Promise(function (resolve, reject) {
+    var x = new XMLHttpRequest(), t0 = Date.now(), lastMove = Date.now(), upDone = false, finished = false, timer;
+    function end(fn, v) { if (finished) return; finished = true; clearInterval(timer); fn(v); }
+    x.open('POST', url);
+    Object.keys(headers).forEach(function (k) { x.setRequestHeader(k, headers[k]); });
+    x.upload.onprogress = function (e) {
+      lastMove = Date.now();
+      if (e.lengthComputable && e.total) {
+        var mb = function (n) { return (n / 1048576).toFixed(1); };
+        sendProg('بنرفع الملف: ' + mb(e.loaded) + ' من ' + mb(e.total) + ' ميجا', 20 + Math.round(70 * e.loaded / e.total));
+      }
+    };
+    x.upload.onload = function () { upDone = true; lastMove = Date.now(); sendProg('الملف وصل السيرفر، بيتبعت لمسؤول السلامة...', 92); };
+    x.onload = function () { end(resolve, x); };
+    x.onerror = function () { end(reject, { kind: 'net' }); };
+    x.onabort = function () { end(reject, { kind: 'abort' }); };
+    timer = setInterval(function () {
+      var now = Date.now();
+      if (now - t0 > SEND_MAX_MS || now - lastMove > (upDone ? SEND_REPLY_MS : SEND_STALL_MS)) {
+        var k = upDone ? 'noreply' : 'stall';
+        end(reject, { kind: k }); try { x.abort(); } catch (e) {}
+      }
+    }, 1000);
+    x.send(fd);
+  });
+}
 async function doSendReport() {
   if (state.sending || !CONFIG.uploadUrl) return;
   state.sending = true;
   state.sendErr = '';
+  state.sendMsg = 'بنجهّز التقرير...'; state.sendPct = 3;
   render();
+  var tAll = Date.now();
   try {
     await settlePending();
+    sendProg('بنخلّص تجهيز الصور...', 8);
     await ensureExportAssets();
+    sendProg('بنجهّز ملف الإكسل...', 14);
     var blob = await buildReportXlsx();
     var fd = new FormData();
     var nm = 'REPORT-' + pkgFolderName().replace(/\s+/g, '_') + '.xlsx';
@@ -1676,20 +1717,22 @@ async function doSendReport() {
     fd.append('site', ((state.meta.siteName || '') + ' ' + (state.meta.section || '')).trim());
     fd.append('officer', state.meta.officer || '');
     fd.append('date', state.meta.date || todayISO());
-    var res = await fetch(CONFIG.uploadUrl + '?report=1', {
-      method: 'POST',
-      headers: { 'x-upload-token': state.code, 'x-app-ver': APP_VER },
-      body: fd
-    });
-    if (res.status === 401) await noteAuthRefused(res);
-    if (!res.ok) throw new Error('http ' + res.status);
+    sendProg('بنرفع الملف...', 20);
+    var res = await postReport(CONFIG.uploadUrl + '?report=1', fd, { 'x-upload-token': state.code, 'x-app-ver': APP_VER });
+    if (res.status === 401) await noteAuthRefused({ status: 401, clone: function () { return { json: function () { return Promise.resolve({}); }, text: function () { return Promise.resolve(res.responseText || ''); } }; }, json: function () { return Promise.resolve({}); }, text: function () { return Promise.resolve(res.responseText || ''); } });
+    if (res.status < 200 || res.status >= 300) throw { kind: 'http', status: res.status };
     state.sentAt = Date.now();
     state.sending = false;
+    exportState.sendMs = Date.now() - tAll;
     var closed = await finishPackage('sent');
     toast(closed ? 'التقرير اتبعت - الباكدج اتقفل وبدأت واحد جديد' : 'التقرير اتبعت');
   } catch (e) {
     state.sending = false;
-    state.sendErr = 'اتأكد من النت ومن الكود وجرّب تاني.';
+    var k = e && e.kind;
+    state.sendErr = k === 'stall' ? 'الرفع واقف. اتأكد من النت وجرّب تاني.'
+      : k === 'noreply' ? 'السيرفر ما ردّش. ممكن يكون وصل، اتأكد مع مسؤول السلامة قبل ما تبعته تاني.'
+      : e && e.status === 401 ? 'الكود مش مظبوط.'
+      : 'جرّب تاني. اتأكد من النت ومن الكود.';
     render();
     toast('التقرير مش اتبعت');
   }
