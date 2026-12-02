@@ -691,9 +691,12 @@ function viewRisk() {
 
 /* ---- خطة الطوارئ F99 ---- */
 function f99People() {
-  var t = (typeof teamList === 'function') ? teamList() : [];
-  var out = t.slice();
-  if (out.indexOf(RESCUE_SPECIAL) < 0) out.push(RESCUE_SPECIAL);
+  var m = state.meta, out = [];
+  function add(n) { n = String(n || '').trim(); if (n && out.indexOf(n) < 0) out.push(n); }
+  add(m.engineer);
+  try { if (typeof mxEngineers === 'function') mxEngineers(m.contractor || '', mxDept(m.section)).forEach(add); } catch (e) {}
+  ((typeof teamList === 'function') ? teamList() : []).forEach(add);
+  add(RESCUE_SPECIAL);
   return out;
 }
 function viewF99() {
