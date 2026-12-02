@@ -489,10 +489,12 @@ function render() {
   else if (state.screen === 'export') html = viewExport();
   else if (state.screen === 'report') html = viewReport();
   else if (state.screen === 'archive') html = viewArchive();
+  else if (state.screen === 'track') html = window.TRACK ? window.TRACK.html() : '';
   if (state.storage === 'memory' && state.screen !== 'home') {
     html = '<div class="issue bad" style="margin:8px 0"><b>التخزين المؤقت بس</b>الصور هتضيع لو قفلت التطبيق. متقفلش التطبيق قبل ما تجهّز الباكدج.</div>' + html;
   }
   $app.innerHTML = html;
+  if (window.TRACK) { if (state.screen === 'track') window.TRACK.mount(); else window.TRACK.leave(); }
   $overlay.innerHTML = overlayHtml();
   if (state.screen === 'step') {
     $cam.setAttribute('data-step', state.stepId);
@@ -2121,7 +2123,8 @@ window.__app = {
   render: render, addFiles: addFiles, pkgFolderName: pkgFolderName,
   buildReportHtml: buildReportHtml, buildReportText: buildReportText,
   Helpers: Helpers, buildReportXlsx: buildReportXlsx, go: function (s) { state.screen = s; render(); },
-  settlePending: settlePending,
+  settlePending: settlePending, matrixRecords: function () { return mxData(); },
+  matrixUrl: CONFIG.dataUrl, appVer: APP_VER,
   finishPackage: finishPackage, restorePackage: restorePackage,
   archives: function () { return archives.slice(); }, pkgState: function () { return pkgState; }
 };
@@ -2165,6 +2168,10 @@ function viewHome() {
   h += '<button type="button" class="tile primary" data-nav="report-flow">' +
     '<span class="tile-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l1.5-2.5h5L16 7"/></svg></span><span class="tile-t">HOI Report</span>' +
     '<span class="tile-s">باكدج الصور والتقرير</span></button>';
+  h += '<button type="button" class="tile" data-nav="track">' +
+    '<span class="tile-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span>' +
+    '<span class="tile-t">HOI Track</span>' +
+    '<span class="tile-s">موقع العربية على الخريطة</span></button>';
   h += '</div>';
   return h;
 }
