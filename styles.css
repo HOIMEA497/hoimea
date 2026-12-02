@@ -355,3 +355,4 @@ p{margin:6px 0}
 .tk-loading .sub{flex:1 0 100%;margin:0;font-size:13px}
 .tk-spin{width:18px;height:18px;border:2px solid #cfd8e0;border-top-color:#0B5FA5;border-radius:50%;display:inline-block;flex:0 0 auto;animation:tk-spin .8s linear infinite}
 @keyframes tk-spin{to{transform:rotate(360deg)}}
+.st-meta{display:block;font-size:12px;color:#5b6b78;margin-top:2px}

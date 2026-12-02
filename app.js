@@ -490,11 +490,13 @@ function render() {
   else if (state.screen === 'report') html = viewReport();
   else if (state.screen === 'archive') html = viewArchive();
   else if (state.screen === 'track') html = window.TRACK ? window.TRACK.html() : '';
+  else if (state.screen === 'sites') html = window.SITES ? window.SITES.html() : '';
   if (state.storage === 'memory' && state.screen !== 'home') {
     html = '<div class="issue bad" style="margin:8px 0"><b>التخزين المؤقت بس</b>الصور هتضيع لو قفلت التطبيق. متقفلش التطبيق قبل ما تجهّز الباكدج.</div>' + html;
   }
   $app.innerHTML = html;
   if (window.TRACK) { if (state.screen === 'track') window.TRACK.mount(); else window.TRACK.leave(); }
+  if (window.SITES) { if (state.screen === 'sites') window.SITES.mount(); else window.SITES.leave(); }
   $overlay.innerHTML = overlayHtml();
   if (state.screen === 'step') {
     $cam.setAttribute('data-step', state.stepId);
@@ -2172,6 +2174,10 @@ function viewHome() {
     '<span class="tile-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span>' +
     '<span class="tile-t">HOI Track</span>' +
     '<span class="tile-s">موقع العربية على الخريطة</span></button>';
+  h += '<button type="button" class="tile" data-nav="sites">' +
+    '<span class="tile-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14 0 18M12 3c-3 3.5-3 14 0 18"/></svg></span>' +
+    '<span class="tile-t">Sites Location</span>' +
+    '<span class="tile-s">مواقع الشركة على الخريطة</span></button>';
   h += '</div>';
   return h;
 }
