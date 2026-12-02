@@ -293,7 +293,7 @@ var XLSXBuilder = (function () {
     var c = document.createElement('canvas');
     c.width = w; c.height = h;
     c.getContext('2d').drawImage(bmp, 0, 0, w, h);
-    var out = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', 0.72); });
+    var out = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', 0.85); });
     var size = { w: bmp.width, h: bmp.height };
     if (bmp.close) bmp.close();
     out.w = size.w; out.h = size.h;
@@ -427,7 +427,7 @@ async function buildReportXlsx() {
         for (var g = 0; g < group.length; g++) {
           var sh = group[g];
           var t = null;
-          try { t = await XLSXBuilder.thumb(sh.prev || sh.stamp || sh.blob, 640); } catch (e) { t = null; }
+          try { t = await XLSXBuilder.thumb(sh.prev || sh.stamp || sh.blob, 1280); } catch (e) { t = null; }
           if (!t) continue;
           var ratio = t.h / t.w;
           var spanCm = 0;
