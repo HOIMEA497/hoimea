@@ -164,6 +164,16 @@
     return date + ' ' + clock + ' (' + rel + ')';
   }
 
+  function gmapsUrl(r) {
+    if (!r || !isFinite(r.lat) || !isFinite(r.lon)) return '';
+    return 'https://www.google.com/maps?q=' + r.lat + ',' + r.lon;
+  }
+  function gmapsBtn(r) {
+    var u = gmapsUrl(r);
+    if (!u) return '';
+    return '<a class="btn tk-gmaps" id="tk_gmaps" href="' + esc(u) + '" target="_blank" rel="noopener">افتح في جوجل ماب</a>';
+  }
+
   function resultHtml() {
     var r = T.res;
     if (T.busy && !r) return '<div class="card"><p>بندوّر على العربية...</p></div>';
@@ -178,9 +188,8 @@
       '<div class="tk-row"><span class="tk-k">السرعة</span><b id="tk_speed">' + esc(Math.round(r.speed || 0)) + ' كم/س</b></div>' +
       '<div class="tk-row"><span class="tk-k">آخر تحديث</span><b id="tk_time">' + esc(fmtTime(r.time)) + '</b></div>' +
       '</div>' +
-      (r.account ? '<div class="tk-row" id="tk_acctrow"><span class="tk-k">الأكونت</span><b id="tk_acct"><bdi>' + esc(r.account) + '</bdi></b></div>' : '') +
       '<div id="tk_map" class="tk-map"></div>' +
-      '<p class="sub" style="margin-top:8px">بيتحدّث تلقائي كل دقيقة.</p>';
+      gmapsBtn(r);
   }
 
   function html() {
@@ -238,8 +247,8 @@
       var st = STATUS[r.status] || [r.status || '-', 'warn'];
       var set = function (id, v) { var e = document.getElementById(id); if (e) e.textContent = v; };
       set('tk_status', st[0]); set('tk_speed', Math.round(r.speed || 0) + ' كم/س'); set('tk_time', fmtTime(r.time));
-      var ac = document.getElementById('tk_acct');
-      if (ac && r.account) ac.innerHTML = '<bdi>' + esc(r.account) + '</bdi>';
+      var gb = document.getElementById('tk_gmaps');
+      if (gb && gmapsUrl(r)) gb.setAttribute('href', gmapsUrl(r));
       var se = document.getElementById('tk_status'); if (se) se.className = 'tk-st ' + st[1];
       if (T.map && T.marker) { T.marker.setLatLng([r.lat, r.lon]); T.map.panTo([r.lat, r.lon]); }
       schedule();

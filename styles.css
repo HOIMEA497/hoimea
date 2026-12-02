@@ -347,3 +347,6 @@ p{margin:6px 0}
 .tk-item:active{background:#eef5fc}
 .tk-one{background:#0b5fa5;color:#fff;font-weight:700}
 .tk-more{padding:10px 14px;font-size:13px;color:#5b6b78;background:#f7fafd}
+.tk-gmaps{margin-top:10px;text-decoration:none}
+.tk-map .leaflet-control-attribution{font-size:9px;line-height:1.2;padding:0 4px;background:rgba(255,255,255,.65);color:#5b6b78}
+.tk-map .leaflet-control-attribution a{color:#5b6b78}
