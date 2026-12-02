@@ -4,7 +4,7 @@
    كل الصور بتتحفظ بالبايت الأصلي زي ما الكاميرا طلعتها.
    ============================================================ */
 
-var FOLDERS = ['Car', 'ID', 'Kit', 'PPE', 'Risk', 'Site', 'Work'];
+var FOLDERS = ['Car', 'ID', 'Kit', 'PPE', 'Risk', 'RiskPhotos', 'Site', 'Work'];
 
 /* أنشطة الموقع لكل قسم: الدروب ليست بتتملى من هنا حسب القسم المختار.
    Civil: قائمة محمد النهائية (1 ديسمبر 2026). Telecom: مؤقتة لحد ما يبعت قائمته.
@@ -128,9 +128,6 @@ var STEPS = [
   /* ---------- Risk ---------- */
   { id:'toolbox', folder:'Risk', title:'TBT', min:1, max:4,
     shoot:'مطلوب صورة لل TBT موضح بها الأشخاص بالموقع بكامل مهماتها الشخصية.' },
-  { id:'risk_sheets', folder:'Risk', title:'تقييم المخاطر', min:4, max:4,
-    shoot:'صورة لكل ورقة من الأربع ورقات وكلها متعلم عليها، مع وجود إمضاء المسؤول عن الموقع ومسؤول السلامة.',
-    checks:[{id:'risk_marked', q:'الأربع ورقات متعلم عليهم وفي إمضاء المسؤول ومسؤول السلامة؟'}] },
   { id:'f99', folder:'Risk', title:'خطة الطوارئ', min:1, max:3,
     shoot:'الورقة كاملة: نقطة التجمع، المسافة لأقرب مستشفى، واسم المنقذ أو "لا يوجد عمل على ارتفاعات".',
     checks:[{id:'f99_full', q:'نقطة التجمع والمسافة للمستشفى مكتوبين؟'}] },
@@ -193,6 +190,7 @@ var state = {
   code: '',
   codeErr: false,
   needUpdate: false,   // السيرفر رفض طريقة المصادقة القديمة: النسخة قديمة
+  risk: null,
   matrix: { q:'', grp:'all', contr:'', nid:false },
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
@@ -295,7 +293,7 @@ function idbClear(store) {
 
 async function persistKV() {
   if (!db) return;
-  await idbPut('kv', { meta: state.meta, checks: state.checks, notes: state.notes, skip: state.skip, globalNote: state.globalNote }, 'state');
+  await idbPut('kv', { meta: state.meta, checks: state.checks, notes: state.notes, skip: state.skip, globalNote: state.globalNote, risk: state.risk }, 'state');
 }
 
 /* ---------------- الباكدج: قائمة صوره وإقفاله ---------------- */
@@ -334,6 +332,7 @@ async function finishPackage(reason) {
       notes: JSON.parse(JSON.stringify(state.notes)),
       skip: JSON.parse(JSON.stringify(state.skip)),
       globalNote: state.globalNote,
+      risk: JSON.parse(JSON.stringify(riskEnsure())),
       shotIds: pkgState.shotIds.slice(),
       count: state.shots.length
     };
@@ -344,6 +343,7 @@ async function finishPackage(reason) {
   state.shots.forEach(function (s) { if (s.url && s.url.indexOf('blob:') === 0) URL.revokeObjectURL(s.url); });
   state.shots = [];
   state.checks = {}; state.notes = {}; state.skip = {}; state.globalNote = '';
+  state.risk = riskNew(); riskSyncSteps();
   state.preview = null; state.reject = null;
   /* مسؤول السلامة بيفضل زي ما هو: نفس الشخص على نفس التليفون */
   state.meta = { siteName:'', siteCode:'', type:'RT', section:'Civil', date: todayISO(), engineer:'', team:'', officer: state.meta.officer || '', driver:'', plate:'', gov:'', activity:'', contractor:'' };
@@ -374,6 +374,7 @@ async function restorePackage(i) {
   state.shots.forEach(function (s) { s.url = s.thumb || URL.createObjectURL(s.blob); });
   state.meta = Object.assign({}, state.meta, a.meta);
   state.checks = a.checks || {}; state.notes = a.notes || {}; state.skip = a.skip || {}; state.globalNote = a.globalNote || '';
+  state.risk = a.risk || Object.assign(riskNew(), { legacy: true }); riskSyncSteps();
   state.sentAt = a.sentAt || 0; state.sending = false; state.sendErr = ''; state.uploaded = false;
   state.preview = null; state.reject = null;
   exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
@@ -473,12 +474,15 @@ function quietRefresh() {
   }, function () { _mxQuiet = false; });
 }
 function render() {
+  if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !riskComplete()) { state.screen = 'risk'; toast('كمّل تقييم المخاطر الأول: كل البنود إجبارية'); }
   if (state.screen === 'start' && !_mxStartTried && mxNeedsSync()) { _mxStartTried = true; setTimeout(quietRefresh, 0); }
   var html = '';
   if (state.screen === 'home') html = viewHome();
   else if (state.screen === 'matrix') html = viewMatrix();
   else if (state.screen === 'ppe') html = viewPPE();
   else if (state.screen === 'start') html = viewStart();
+  else if (state.screen === 'risk') html = viewRisk();
+  else if (state.screen === 'f99') html = viewF99();
   else if (state.screen === 'steps') html = viewSteps();
   else if (state.screen === 'step') html = viewStep();
   else if (state.screen === 'export') html = viewExport();
@@ -495,6 +499,7 @@ function render() {
   renderTop();
   renderTabs();
   window.scrollTo(0, 0);
+  if (state.screen === 'risk') riskAfterRender();
   suspNotes();
 }
 
@@ -504,8 +509,8 @@ function renderTop() {
   var n = state.shots.length;
   var d = doneSteps();
   var tbk = document.getElementById('topback');
-  if (tbk) tbk.style.display = ['start','steps','step','report','export','archive'].indexOf(state.screen) >= 0 ? '' : 'none';
-  if (['home','matrix','ppe','start'].indexOf(state.screen) >= 0) { $topstat.textContent = ''; return; }
+  if (tbk) tbk.style.display = ['start','risk','f99','steps','step','report','export','archive'].indexOf(state.screen) >= 0 ? '' : 'none';
+  if (['home','matrix','ppe','start','risk','f99'].indexOf(state.screen) >= 0) { $topstat.textContent = ''; return; }
   $topstat.innerHTML = '<span class="mono">' + n + '</span> صورة · <span class="mono">' + d + '/' + STEPS.length + '</span> خطوة';
 }
 
@@ -724,6 +729,7 @@ function viewSteps() {
   html += '<h1>الخطوات</h1>';
   html += '<div class="progress"><i style="width:' + Math.round(doneSteps() / STEPS.length * 100) + '%"></i></div>';
   html += '<p class="sub">' + doneSteps() + ' من ' + STEPS.length + ' خطوة خلصت' + (miss ? ' · ناقص ' + miss : ' · كله تمام') + '</p>';
+  html += '<div class="btn-row"><button type="button" class="btn secondary" data-act="open-risk">تقييم المخاطر</button></div><div class="btn-row"><button type="button" class="btn secondary" data-act="open-f99">خطة طوارئ الموقع F99</button></div>';
 
   FOLDERS.forEach(function (f) {
     var steps = STEPS.filter(function (s) { return s.folder === f; });
@@ -764,7 +770,9 @@ function viewStep() {
           '<p class="sub">المطلوب: ' + st.min + (st.max > st.min ? ' إلى ' + st.max : '') + ' صورة</p></div>';
   if (st.rule) html += '<div class="rule"><b>القاعدة</b>' + esc(st.rule) + '</div>';
 
-  if (st.nowork && st.nowork.length) {
+  if (st.rkLinks && st.nowork) {
+    html += '<div class="card"><b>من تقييم المخاطر</b><p class="sub">لو البند خارج نطاق العمل، اختاره في تقييم المخاطر وهيتسجل هنا لوحده. ' + (skipped.length ? 'متسجل: ' + esc(skipped.map(function (k) { return k.label; }).join(' · ')) : 'البند ده مطلوب فيه صور.') + '</p><div class="btn-row"><button type="button" class="btn secondary" data-act="open-risk">افتح تقييم المخاطر</button></div></div>';
+  } else if (st.nowork && st.nowork.length) {
     html += '<div class="card"><b>بند</b><p class="sub">لو الحالة دي مش موجودة في الموقع، دوس عليها ومش هتحتاج تصور الخطوة دي. البند بيتسجل في التقرير باسم مسؤول السلامة ووقت الإعلان.</p>';
     st.nowork.forEach(function (label) {
       var on = skipped.some(function (k) { return k.label === label; });
@@ -958,8 +966,9 @@ function bindEvents() {
     }
     var act = t.getAttribute('data-act');
     var stepId = t.getAttribute('data-step');
-    if (act === 'begin') { saveMeta(); state.screen = 'steps'; render(); }
-    else if (act === 'resume') { saveMeta(); state.screen = 'steps'; render(); }
+    if (riskClick(act, t)) return;
+    if (act === 'begin') { saveMeta(); state.screen = riskComplete() ? 'steps' : 'risk'; render(); }
+    else if (act === 'resume') { saveMeta(); state.screen = riskComplete() ? 'steps' : 'risk'; render(); }
     else if (act === 'open-step') { state.stepId = stepId; state.screen = 'step'; render(); }
     else if (act === 'capture') { startCapture(stepId); }
     else if (act === 'del-shot') { delShot(t.getAttribute('data-id')); }
@@ -1175,7 +1184,8 @@ async function addFiles(stepId, fileList) {
     if (!/^image\//.test(f.type || '')) continue;
     if (existing.length >= st.max) break;
     var base = f.name || ('IMG_' + Date.now() + '.jpg');
-    var name = uniqueName(base, st.folder);
+    var pre = st.rk ? ('RK' + (st.rk < 10 ? '0' : '') + st.rk + '_') : (st.rkx ? ('CORRECTIVE' + st.rkx + '_') : '');
+    var name = uniqueName(pre + base, st.folder);
     var ts = Date.now();
     var rec = {
       id: 'sh_' + ts + '_' + Math.random().toString(36).slice(2, 8),
@@ -1316,6 +1326,7 @@ async function doReset() {
     state.shots.forEach(function (s) { if (s.url) URL.revokeObjectURL(s.url); });
     state.shots = [];
     state.checks = {}; state.notes = {}; state.skip = {}; state.globalNote = '';
+    state.risk = riskNew(); riskSyncSteps();
     state.preview = null; state.reject = null;
     state.meta = { siteName:'', siteCode:'', type:'RT', section:'Civil', date:todayISO(), engineer:'', team:'', officer:'', driver:'', plate:'', gov:'', activity:'', contractor:'' };
     exportState = { busy:false, blob:null, name:'', err:'' };
@@ -1495,6 +1506,15 @@ function buildIndexText() {
   });
   L.push('');
 
+  L.push('تقييم المخاطر (HOI-QHS-F99)');
+  L.push('---------------------------');
+  riskTextLines().forEach(function (l) { L.push(l); });
+  L.push('');
+  L.push('خطة طوارئ الموقع (F99)');
+  L.push('----------------------');
+  f99Lines().forEach(function (l) { L.push(l[0] + ': ' + (l[1] || '-')); });
+  L.push('');
+
   L.push('المراجعة');
   L.push('--------');
   var any = false;
@@ -1571,6 +1591,7 @@ async function doBuild() {
       ReportPdf.build(function (f) { pdfFrac = f; repProg(); }).catch(function () { return null; }) /* لو الـPDF فشل، الزيب يكمل بالإكسل */
     ]);
     entries.push({ path: folder + '/REPORT.xlsx', blob: res[0], date: new Date() });
+    try { var rp = await RiskPdf.build(); entries.push({ path: folder + '/RISK-ASSESSMENT.pdf', blob: rp, date: new Date() }); } catch (er) {}
     if (res[1]) entries.push({ path: folder + '/REPORT.pdf', blob: res[1], date: new Date() });
     var ordered = [];
     FOLDERS.forEach(function (f) {
@@ -2019,6 +2040,7 @@ async function boot() {
       if (kv.notes) state.notes = kv.notes;
       if (kv.skip) state.skip = kv.skip;
       if (kv.globalNote) state.globalNote = kv.globalNote;
+      if (kv.risk) state.risk = kv.risk;
     }
     var shots = await idbGetAll('shots');
     var allShots = (shots || []).filter(function (s) { return s && s.blob; });
@@ -2035,11 +2057,12 @@ async function boot() {
       persistPkg();
     }
     state.shots = pkgState.shotIds.map(function (id) { return byId[id]; }).filter(function (s) { return !!s; });
-    var REMAP = { car_license:'car_licenses', driver_license:'car_licenses', risk_blank:'risk_sheets' };
+    var REMAP = { car_license:'car_licenses', driver_license:'car_licenses', };
     state.shots.forEach(function (s) { if (REMAP[s.stepId]) s.stepId = REMAP[s.stepId]; });
     state.shots.sort(function (a, b) { return a.ts - b.ts; });
   }
   if (!state.meta.date) state.meta.date = todayISO();
+  riskBuildSteps(); riskEnsure(); riskSyncSteps();
   state.shots.forEach(function (s) { s.url = s.thumb || URL.createObjectURL(s.blob); });
   /* صور اتقفل التطبيق وهي لسه بتتجهّز: نكمّلها بدل ما تفضل من غير ختم أو بصمة */
   state.shots.forEach(function (s) { if (!s.stamp || !s.sha) finishShot(s, s.blob); });

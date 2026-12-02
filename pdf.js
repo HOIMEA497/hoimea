@@ -347,6 +347,38 @@ var ReportPdf = (function () {
     return new Blob([out], { type: 'application/pdf' });
   }
 
+  /* ---------- تقييم المخاطر وخطة الطوارئ ---------- */
+  function riskBlock() {
+    function need(h) { if (ensure(state, h)) nextPage(); }
+    need(60);
+    bar(state.g, state.y, 22, 'تقييم المخاطر (HOI-QHS-F99)');
+    state.y += 22;
+    var lines = riskTextLines();
+    for (var i = 0; i < lines.length; i++) {
+      var ls = wrap(state.g, lines[i], CW - 12, 8.5);
+      need(ls.length * 11 + 6);
+      var h = ls.length * 11 + 6;
+      box(state.g, M, state.y, CW, h, i === 0 ? LABELBG : '#FFFFFF', BORDER);
+      ls.forEach(function (l, k) { text(state.g, l, M + CW - 6, state.y + 8 + k * 11, 8.5, TEXT, 'right', i === 0); });
+      state.y += h;
+    }
+    state.y += 8;
+    need(60);
+    bar(state.g, state.y, 22, 'خطة طوارئ الموقع (F99)');
+    state.y += 22;
+    f99Lines().forEach(function (r) {
+      var ls = wrap(state.g, r[1] || '-', CW - 200, 8.5);
+      var h = Math.max(20, ls.length * 11 + 6);
+      need(h);
+      box(state.g, M + CW - 180, state.y, 180, h, LABELBG, BORDER);
+      text(state.g, r[0], M + CW - 6, state.y + h / 2, 8.5, TEXT, 'right', true);
+      box(state.g, M, state.y, CW - 180, h, '#FFFFFF', BORDER);
+      ls.forEach(function (l, k) { text(state.g, l, M + CW - 186, state.y + 8 + k * 11, 8.5, TEXT, 'right'); });
+      state.y += h;
+    });
+    state.y += 8;
+  }
+
   async function build(onProg) {
     S = window.__app.state;
     var stepsDone = 0;
@@ -354,6 +386,7 @@ var ReportPdf = (function () {
     startPage();
     headerBlock(state);
     summaryBlock(state);
+    riskBlock();
 
     for (var fi = 0; fi < FOLDERS.length; fi++) {
       var folder = FOLDERS[fi];

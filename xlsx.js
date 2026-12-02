@@ -354,6 +354,16 @@ async function buildReportXlsx() {
   pushRow(26, [{ v: 'ملاحظة عامة', s: 3 }, { v: (state.globalNote || '').trim() || '-', s: 4, span: NCOL - 1 }]);
   pushRow(6, []);
 
+  /* ---- تقييم المخاطر HOI-QHS-F99 ---- */
+  bar('تقييم المخاطر (HOI-QHS-F99)');
+  riskTextLines().forEach(function (l, ix) { line(l, ix === 0 ? 3 : 4); });
+  pushRow(6, []);
+  bar('خطة طوارئ الموقع (F99)');
+  f99Lines().forEach(function (l) {
+    pushRow(24, [{ v: l[0], s: 3, span: 2 }, { v: l[1] || '-', s: 4, span: NCOL - 2 }]);
+  });
+  pushRow(6, []);
+
   /* ---- ملخص الملاحظات ---- */
   bar('ملخص الملاحظات');
   var anySummary = false;
