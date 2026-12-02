@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b5fa5">
+<title>HOIMEA - لوحة المتابعة</title>
+<style>
+  :root{
+    --blue:#0b5fa5;--blue-d:#084a80;--ink:#12233a;--muted:#5a6b80;--line:#e2e9f1;--bg:#eef3f8;
+    --ok:#177245;--ok-bg:#e8f5ee;--err:#a3271d;--err-bg:#fdeceb;--warn:#8a5a00;--warn-bg:#fff6e0;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;font-size:15px;line-height:1.55}
+  a{color:var(--blue)}
+  header{background:var(--blue);color:#fff;padding:14px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  header .brand{display:flex;align-items:center;gap:10px}
+  header img{width:42px;height:42px;border-radius:10px;background:#fff;object-fit:contain;padding:3px}
+  header b{font-size:19px;font-weight:800;letter-spacing:.2px}
+  header .sub{font-size:12.5px;opacity:.9;display:block;font-weight:400}
+  header .spacer{flex:1}
+  header .hbtn{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);color:#fff;
+    padding:9px 16px;border-radius:10px;font-size:14px;font-weight:700;font-family:inherit;cursor:pointer}
+  header .hbtn:hover{background:rgba(255,255,255,.24)}
+  main{max-width:1440px;margin:0 auto;padding:18px 22px 44px}
+
+  .card{background:#fff;border-radius:14px;box-shadow:0 1px 3px rgba(16,38,64,.10);padding:16px 18px}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+  .kpi .lbl{color:var(--muted);font-size:13px;font-weight:700}
+  .kpi .val{font-size:30px;font-weight:800;line-height:1.15;margin-top:4px;letter-spacing:-.5px}
+  .kpi .val small{font-size:15px;font-weight:700;color:var(--muted);letter-spacing:0}
+  .kpi .kn{font-size:12.5px;color:var(--muted);margin-top:2px}
+  .kpi.good .val{color:var(--ok)} .kpi.bad .val{color:var(--err)} .kpi.blue .val{color:var(--blue)}
+
+  .cols{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:16px;align-items:start}
+  h2.sec{font-size:16px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+  h2.sec .cnt{background:#eaf2fa;color:var(--blue);font-size:12.5px;padding:2px 9px;border-radius:20px;font-weight:800}
+
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:10px 9px;border-bottom:1px solid var(--line);text-align:right;font-size:14px;vertical-align:middle}
+  th{background:#f4f8fc;color:#3b4d63;font-size:12.5px;font-weight:800;white-space:nowrap;position:sticky;top:0}
+  tbody tr:hover{background:#fafcfe}
+  td.site{font-weight:800;white-space:nowrap}
+  td.site .sec-tag{display:inline-block;font-size:11px;font-weight:700;color:var(--muted);
+    background:#f0f4f8;border-radius:6px;padding:1px 6px;margin-inline-start:6px}
+  .pill{display:inline-block;padding:3px 10px;border-radius:20px;font-size:12.5px;font-weight:800;white-space:nowrap}
+  .pill.ok{background:var(--ok-bg);color:var(--ok)}
+  .pill.no{background:var(--err-bg);color:var(--err)}
+  .pill.warn{background:var(--warn-bg);color:var(--warn)}
+  .days{display:flex;gap:3px;direction:ltr;justify-content:flex-end}
+  .days i{width:16px;height:16px;border-radius:4px;background:#e9eef4;display:block;position:relative}
+  .days i.on{background:#25a06a}
+  .days i.today{outline:2px solid #0b5fa5;outline-offset:1px}
+  .muted{color:var(--muted)}
+  .num{font-variant-numeric:tabular-nums}
+  .empty{padding:22px;text-align:center;color:var(--muted);font-size:14px}
+  .legend{color:var(--muted);font-size:12px;margin-top:10px;display:flex;align-items:center;gap:6px}
+  .legend .lg{width:12px;height:12px;border-radius:3px;background:#e9eef4;display:inline-block}
+  .legend .lg.on{background:#25a06a}
+  .legend .lg.today{outline:2px solid #0b5fa5;outline-offset:1px}
+
+  .feed{max-height:640px;overflow:auto;margin:-4px -6px 0}
+  .note{border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin:8px 6px}
+  .note .top{display:flex;gap:8px;align-items:baseline;justify-content:space-between}
+  .note .who{font-weight:800;font-size:13.5px}
+  .note .when{font-size:12px;color:var(--muted);white-space:nowrap}
+  .note .what{font-size:13.5px;margin-top:3px;color:#22364f}
+  .note .src{font-size:11.5px;color:var(--muted);margin-top:2px}
+  .note.issue{border-color:#f3d9a8;background:#fffdf6}
+
+  .banner{background:var(--warn-bg);color:var(--warn);border:1px solid #f0d79c;border-radius:12px;
+    padding:10px 14px;font-size:13.5px;font-weight:700;margin-bottom:14px}
+  .banner.blue{background:#eaf2fa;color:var(--blue-d);border-color:#cfe1f3}
+  .row-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{background:var(--blue);color:#fff;border:0;border-radius:10px;padding:10px 16px;font-size:14px;
+    font-weight:800;font-family:inherit;cursor:pointer}
+  .btn.ghost{background:#eaf2fa;color:var(--blue)}
+  .btn:disabled{opacity:.55}
+
+  #gate{max-width:420px;margin:12vh auto;padding:0 18px}
+  #gate .card{padding:22px}
+  #gate h1{font-size:19px;margin:0 0 4px}
+  #gate p{color:var(--muted);font-size:13.5px;margin:4px 0 16px}
+  input[type=password]{width:100%;padding:12px;border:1.5px solid #cbd6e2;border-radius:11px;font-size:16px;
+    font-family:inherit;background:#fff;margin-bottom:10px}
+  .msg{padding:10px 12px;border-radius:10px;background:var(--err-bg);color:var(--err);font-weight:700;
+    font-size:13.5px;margin-top:10px}
+  .msg:empty{display:none}
+  .hide{display:none!important}
+
+  #sitesCard textarea{width:100%;min-height:130px;padding:10px;border:1.5px solid #cbd6e2;border-radius:10px;
+    font-family:inherit;font-size:14px;direction:ltr;text-align:left}
+  #sitesCard .hint{color:var(--muted);font-size:13px;margin:6px 0 10px}
+
+  footer{max-width:1440px;margin:0 auto;padding:0 22px 28px;color:var(--muted);font-size:12.5px}
+
+  @media (max-width:1080px){
+    .cols{grid-template-columns:1fr}
+    .kpis{grid-template-columns:repeat(2,1fr)}
+  }
+  @media print{
+    body{background:#fff}
+    header .hbtn,#gate,.row-actions,footer{display:none!important}
+    .card{box-shadow:none;border:1px solid #dbe3ec}
+    .feed{max-height:none;overflow:visible}
+    #tblWrap{max-height:none!important;overflow:visible!important}
+    .legend{display:none}
+    main{padding:0}
+  }
+</style>
+</head>
+<body data-fn="https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task">
+
+<section id="gate">
+  <div class="card">
+    <h1>لوحة متابعة السلامة</h1>
+    <p>الصفحة دي للإدارة. اكتب كود الإدارة عشان تشوف بيانات المواقع.</p>
+    <input id="key" type="password" inputmode="text" autocomplete="current-password" placeholder="كود الإدارة">
+    <button type="button" class="btn" id="login" style="width:100%">دخول</button>
+    <p style="font-size:12.5px;margin-top:12px">الكود بيتحفظ في الجلسة بس، ومش بيتبعت لأي حد.</p>
+    <div class="msg" id="gateMsg"></div>
+  </div>
+</section>
+
+<section id="app" class="hide">
+  <header>
+    <div class="brand">
+      <img src="icons/logo.png" alt="HOI MEA">
+      <div><b>لوحة متابعة السلامة</b><span class="sub" id="hsub">HOI MEA</span></div>
+    </div>
+    <div class="spacer"></div>
+    <button type="button" class="hbtn" id="btnSites">المواقع</button>
+    <button type="button" class="hbtn" id="btnPrint">طباعة</button>
+    <button type="button" class="hbtn" id="btnReload">تحديث</button>
+  </header>
+
+  <main>
+    <div id="demoBanner" class="banner hide">دي بيانات تجريبية للعرض بس — مش تقارير حقيقية. أول ما المسؤولين يبعتوا تقارير من النسخة الجديدة، الأرقام الحقيقية هي اللي هتظهر هنا.</div>
+    <div id="rosterBanner" class="banner blue hide">مفيش قائمة مواقع محفوظة، فالصفحة بتعرض المواقع اللي بعتت تقارير بس. اضغط «المواقع» واكتب أرقام مواقعك عشان تعرف مين لسه ما بعتش.</div>
+
+    <div class="kpis">
+      <div class="card kpi blue"><div class="lbl">المواقع</div><div class="val" id="kSites">0</div><div class="kn" id="kSitesNote">&nbsp;</div></div>
+      <div class="card kpi good"><div class="lbl">بعتوا النهاردة</div><div class="val" id="kSent">0</div><div class="kn" id="kSentNote">&nbsp;</div></div>
+      <div class="card kpi bad"><div class="lbl">لسه ما بعتش</div><div class="val" id="kMiss">0</div><div class="kn" id="kMissNote">&nbsp;</div></div>
+      <div class="card kpi"><div class="lbl">ملاحظات مفتوحة</div><div class="val" id="kNotes">0</div><div class="kn" id="kNotesNote">&nbsp;</div></div>
+    </div>
+
+    <div class="cols">
+      <div class="card">
+        <h2 class="sec">حالة المواقع النهاردة <span class="cnt" id="tblCount"></span></h2>
+        <div id="tblWrap" style="overflow:auto;max-height:640px">
+          <table>
+            <thead><tr>
+              <th>الموقع</th><th>مسؤول السلامة</th><th>النهاردة</th><th>وقت الإرسال</th>
+              <th>آخر 7 أيام</th><th>تقارير (30 يوم)</th><th>ملاحظات</th>
+            </tr></thead>
+            <tbody id="tbl"></tbody>
+          </table>
+        </div>
+        <div class="empty hide" id="tblEmpty">مفيش بيانات لسه.</div>
+        <div class="legend">آخر 7 أيام: <i class="lg on"></i> بعت تقرير · <i class="lg"></i> مفيش · <i class="lg today"></i> النهاردة</div>
+      </div>
+
+      <div class="card">
+        <h2 class="sec">ملاحظات المسؤولين <span class="cnt" id="feedCount"></span></h2>
+        <div class="muted" style="font-size:12.5px;margin:-4px 0 8px">اللي اتكتب في تقارير آخر 7 أيام</div>
+        <div class="feed" id="feed"></div>
+        <div class="empty hide" id="feedEmpty">مفيش ملاحظات.</div>
+      </div>
+    </div>
+
+    <div class="card hide" id="sitesCard" style="margin-top:16px">
+      <h2 class="sec">قائمة المواقع</h2>
+      <p class="hint">اكتب رقم الموقع في كل سطر، وتقدر تكتب بعده اسم المسؤول. مثال: <b dir="ltr">0094</b> أو <b dir="ltr">0094 Ahmed</b></p>
+      <textarea id="sitesText" placeholder="0094&#10;0100 Ahmed&#10;0102"></textarea>
+      <div class="row-actions" style="margin-top:10px">
+        <button type="button" class="btn" id="btnSaveSites">حفظ القائمة</button>
+        <button type="button" class="btn ghost" id="btnCancelSites">إلغاء</button>
+      </div>
+      <div class="msg" id="sitesMsg" style="background:var(--ok-bg);color:var(--ok)"></div>
+    </div>
+  </main>
+
+  <footer>
+    البيانات بتيجي من تقارير المسؤولين اللي بيبعتوها من التطبيق. آخر تحديث: <span id="lastAt">-</span>
+    · <a href="./index.html">فتح التطبيق</a> · <a href="./admin.html">إدارة البيانات</a>
+  </footer>
+</section>
+
+<script>
+(function () {
+  var FN = (document.body.getAttribute('data-fn') || '').replace(/\/+$/, '');
+  var KEY = '';
+  try { KEY = sessionStorage.getItem('hoimea.adminkey') || ''; } catch (e) { KEY = ''; }
+  var $ = function (id) { return document.getElementById(id); };
+  var DATA = null;
+  var DEMO = /[?&]demo=1/.test(location.search);
+
+  function say(el, text) { el.textContent = text || ''; }
+  function show(el, on) { el.classList.toggle('hide', !on); }
+
+  function arDate(iso) {
+    if (!iso) return '';
+    var p = String(iso).slice(0, 10).split('-');
+    return p.length === 3 ? p[2] + '/' + p[1] : iso;
+  }
+  function arTime(ts) {
+    if (!ts) return '';
+    var d = new Date(ts);
+    if (isNaN(d)) return '';
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  function dayShift(iso, n) {
+    var d = new Date(iso + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+  /* "0094 Civil" -> "0094" : المفتاح اللي بنطابق بيه المواقع */
+  function siteKey(s) {
+    return String(s || '').replace(/\s+/g, ' ').replace(/\s*(Civil|Telecom)\s*$/i, '').trim();
+  }
+  function siteSection(s) {
+    var m = String(s || '').match(/\s*(Civil|Telecom)\s*$/i);
+    return m ? m[1] : '';
+  }
+
+  function demoData() {
+    var t = new Date().toISOString().slice(0, 10);
+    var rows = [];
+    var sites = [
+      ['0094', 'Ahmed Mostafa', 2, [1,1,0,1,1,1,1]],
+      ['0100', 'Mohamed Sabry', 1, [1,0,1,1,1,0,1]],
+      ['0102', 'Karim Adel', 0, [1,1,1,0,1,1,0]],
+      ['0110', 'Hassan Ali', 0, [0,1,0,0,1,0,0]],
+      ['0125', 'Omar Fathy', 3, [1,1,1,1,1,1,1]],
+      ['0131', 'Tarek Samir', 0, [0,0,1,0,0,0,1]],
+      ['0140', 'Yasser Ibrahim', 1, [1,1,1,1,0,1,1]],
+      ['0152', 'Mostafa Nabil', 0, [0,0,0,1,0,0,0]]
+    ];
+    sites.forEach(function (s) {
+      var n = s[2], days = s[3];
+      for (var i = 0; i < days.length; i++) {
+        if (!days[i]) continue;
+        for (var k = 0; k < (i === 6 ? Math.max(1, n) : 1); k++) {
+          rows.push({
+            sent_day: dayShift(t, -(6 - i)), day: dayShift(t, -(6 - i)),
+            site: s[0] + ' Civil', section: 'Civil', officer: s[1],
+            photos: 22 + k, missing: k, notes_count: 0, issues: [],
+            notes: [], created_at: dayShift(t, -(6 - i)) + 'T' + (8 + k) + ':20:00Z'
+          });
+        }
+      }
+    });
+    var bySite = function (k) { return rows.filter(function (r) { return r.site.indexOf(k) === 0; }); };
+    var r0094 = bySite('0094')[0] || rows[0];
+    r0094.notes = [{ s: 'Car - اللوحة الخلفية', t: 'اللوحة الخلفية مش مقروءة في الصورة، محتاج صورة أوضح' }];
+    r0094.notes_count = 1;
+    r0094.issues = ['اللوحة الخلفية واضحة ومقروءة؟'];
+    var r0102 = bySite('0102')[0]; if (r0102) { r0102.notes = [{ s: 'Kit - طفاية الموقع', t: 'تاريخ الإنتاج قديم، لازم طفاية جديدة' }]; r0102.notes_count = 1; }
+    var r0125 = bySite('0125')[0]; if (r0125) { r0125.notes = [{ s: 'PPE - صور المعايرة', t: 'شهادة معايرة الهارنس منتهية' }, { s: 'Site - سور الموقع', t: 'جزء من السور مفتوح' }]; r0125.notes_count = 2; }
+    var r0140 = bySite('0140')[0]; if (r0140) { r0140.notes = [{ s: 'Work - العمل على ارتفاع', t: 'فني بدون دابل لانيارد' }]; r0140.notes_count = 1; }
+    return {
+      ok: true, today: t, days: 30,
+      reports: rows,
+      sites: sites.map(function (s) { return { site: s[0], officer: s[1] }; })
+    };
+  }
+
+  function load() {
+    show($('gateMsg'), false);
+    say($('gateMsg'), '');
+    if (DEMO) { DATA = demoData(); show($('demoBanner'), true); paint(); return; }
+    return fetch(FN + '?dash=1&days=30', { headers: { 'x-admin-key': KEY } })
+      .then(function (r) {
+        if (r.status === 401) { var e = new Error('key'); e.code = 401; throw e; }
+        if (!r.ok) throw new Error('server');
+        return r.json();
+      })
+      .then(function (j) {
+        DATA = j;
+        try { sessionStorage.setItem('hoimea.adminkey', KEY); } catch (e) {}
+        show($('gate'), false); show($('app'), true);
+        paint();
+      })
+      .catch(function (e) {
+        if (e.code === 401) {
+          KEY = '';
+          try { sessionStorage.removeItem('hoimea.adminkey'); } catch (er) {}
+          show($('gate'), true); show($('app'), false);
+          say($('gateMsg'), 'الكود غلط. جرّب تاني.');
+        } else {
+          say($('gateMsg'), 'تعذّر تحميل البيانات. اتأكد من النت وجرّب تاني.');
+          show($('gate'), true); show($('app'), false);
+        }
+      });
+  }
+
+  function paint() {
+    var j = DATA || {};
+    var today = j.today || new Date().toISOString().slice(0, 10);
+    var reports = j.reports || [];
+    var roster = j.sites || [];
+
+    /* المواقع: قائمة الإدارة + أي موقع ظهر في التقارير */
+    var map = {};
+    roster.forEach(function (s) {
+      var k = siteKey(s.site);
+      if (!k) return;
+      map[k] = { key: k, officer: s.officer || '', section: siteSection(s.site), from: 'list', reports: [], notes: 0, issues: 0, last: null, todayCount: 0, todayAt: null, days: {} };
+    });
+    reports.forEach(function (r) {
+      var k = siteKey(r.site);
+      if (!k) return;
+      if (!map[k]) map[k] = { key: k, officer: r.officer || '', section: r.section || siteSection(r.site), from: 'reports', reports: [], notes: 0, issues: 0, last: null, todayCount: 0, todayAt: null, days: {} };
+      var s = map[k];
+      if (!s.officer && r.officer) s.officer = r.officer;
+      if (!s.section && (r.section || siteSection(r.site))) s.section = r.section || siteSection(r.site);
+      s.reports.push(r);
+      s.notes += (r.notes_count || (r.notes || []).length || 0);
+      s.issues += (r.issues || []).length;
+      var d = String(r.sent_day || '').slice(0, 10);
+      s.days[d] = (s.days[d] || 0) + 1;
+      if (!s.last || String(r.created_at) > String(s.last)) s.last = r.created_at;
+      if (d === today) { s.todayCount++; if (!s.todayAt || String(r.created_at) > String(s.todayAt)) s.todayAt = r.created_at; }
+    });
+
+    var list = Object.keys(map).map(function (k) { return map[k]; });
+    var sentToday = list.filter(function (s) { return s.todayCount > 0; }).length;
+    var total = list.length;
+    var missing = total - sentToday;
+    var todayReports = reports.filter(function (r) { return String(r.sent_day || '').slice(0, 10) === today; }).length;
+
+    /* الملاحظات: آخر 7 أيام */
+    var from7 = dayShift(today, -6);
+    var feed = [];
+    reports.forEach(function (r) {
+      var d = String(r.sent_day || '').slice(0, 10);
+      if (d < from7) return;
+      (r.notes || []).forEach(function (n) {
+        if (!n || !n.t) return;
+        feed.push({ site: siteKey(r.site), officer: r.officer || '', day: d, src: n.s || '', text: n.t, issue: false });
+      });
+      (r.issues || []).forEach(function (q) {
+        feed.push({ site: siteKey(r.site), officer: r.officer || '', day: d, src: 'بند اتعلّم عليه «لأ»', text: String(q || ''), issue: true });
+      });
+    });
+    feed.sort(function (a, b) { return a.day < b.day ? 1 : a.day > b.day ? -1 : 0; });
+
+    /* KPIs */
+    $('kSites').textContent = total;
+    $('kSitesNote').textContent = roster.length ? 'من قائمة المواقع' : (total ? 'من التقارير المستلمة' : 'لسه مفيش مواقع');
+    $('kSent').textContent = sentToday;
+    $('kSentNote').textContent = total ? ('من ' + total + ' موقع · ' + Math.round(sentToday / total * 100) + '%') : '—';
+    $('kMiss').textContent = missing;
+    $('kMissNote').textContent = missing ? 'محتاجين متابعة' : (total ? 'كله تمام' : '—');
+    $('kNotes').textContent = feed.length;
+    $('kNotesNote').textContent = 'آخر 7 أيام · ' + todayReports + ' تقرير النهاردة';
+
+    $('hsub').textContent = 'HOI MEA · ' + arDate(today) + ' · النهاردة: ' + todayReports + (todayReports === 1 ? ' تقرير' : ' تقارير');
+    $('lastAt').textContent = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    show($('rosterBanner'), !roster.length && !DEMO);
+
+    /* الجدول: اللي ما بعتش الأول */
+    list.sort(function (a, b) {
+      if ((a.todayCount > 0) !== (b.todayCount > 0)) return a.todayCount > 0 ? 1 : -1;
+      if (a.reports.length !== b.reports.length) return a.reports.length - b.reports.length;
+      return String(a.key).localeCompare(String(b.key), 'ar');
+    });
+    var rows = list.map(function (s) {
+      var dots = '';
+      for (var i = 6; i >= 0; i--) {
+        var d = dayShift(today, -i);
+        var on = (s.days[d] || 0) > 0;
+        dots += '<i class="' + (on ? 'on' : '') + (i === 0 ? ' today' : '') + '" title="' + arDate(d) + (on ? ' · ' + s.days[d] + ' تقرير' : ' · مفيش') + '"></i>';
+      }
+      var notes = s.notes + s.issues;
+      return '<tr>' +
+        '<td class="site">' + esc(s.key) + (s.section ? '<span class="sec-tag">' + esc(s.section) + '</span>' : '') + '</td>' +
+        '<td>' + (s.officer ? esc(s.officer) : '<span class="muted">—</span>') + '</td>' +
+        '<td>' + (s.todayCount > 0 ? '<span class="pill ok">تم · ' + s.todayCount + '</span>' : '<span class="pill no">لم يبعت</span>') + '</td>' +
+        '<td class="num">' + (s.todayAt ? arTime(s.todayAt) : (s.last ? '<span class="muted">آخر ' + arDate(String(s.last).slice(0, 10)) + '</span>' : '<span class="muted">—</span>')) + '</td>' +
+        '<td><div class="days">' + dots + '</div></td>' +
+        '<td class="num">' + s.reports.length + '</td>' +
+        '<td class="num">' + (notes ? '<span class="pill warn">' + notes + '</span>' : '<span class="muted">0</span>') + '</td>' +
+        '</tr>';
+    }).join('');
+    $('tbl').innerHTML = rows;
+    $('tblCount').textContent = total;
+    show($('tblEmpty'), !total);
+
+    $('feed').innerHTML = feed.slice(0, 60).map(function (f) {
+      return '<div class="note' + (f.issue ? ' issue' : '') + '">' +
+        '<div class="top"><span class="who">' + esc(f.site) + (f.officer ? ' · ' + esc(f.officer) : '') + '</span>' +
+        '<span class="when">' + arDate(f.day) + '</span></div>' +
+        '<div class="what">' + esc(f.text) + '</div>' +
+        (f.src ? '<div class="src">' + esc(f.src) + '</div>' : '') +
+        '</div>';
+    }).join('');
+    $('feedCount').textContent = feed.length;
+    show($('feedEmpty'), !feed.length);
+
+    /* محرر المواقع */
+    $('sitesText').value = roster.map(function (s) {
+      return s.site + (s.officer ? ' ' + s.officer : '');
+    }).join('\n');
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function saveSites() {
+    var lines = $('sitesText').value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+    var sites = lines.map(function (l) {
+      var m = l.match(/^(\S+)\s+(.*)$/);
+      return m ? { site: m[1], officer: m[2].trim() } : { site: l, officer: '' };
+    });
+    $('btnSaveSites').disabled = true;
+    say($('sitesMsg'), 'بنحفظ...');
+    $('sitesMsg').style.color = 'var(--muted)';
+    fetch(FN + '?sites=1', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-admin-key': KEY },
+      body: JSON.stringify({ sites: sites })
+    }).then(function (r) {
+      if (!r.ok) throw new Error('bad');
+      return r.json();
+    }).then(function () {
+      $('sitesMsg').style.color = 'var(--ok)';
+      say($('sitesMsg'), 'اتحفظت ' + sites.length + ' موقع.');
+      show($('sitesCard'), false);
+      load();
+    }).catch(function () {
+      $('sitesMsg').style.color = 'var(--err)';
+      say($('sitesMsg'), 'الحفظ فشل. جرّب تاني.');
+    }).then(function () { $('btnSaveSites').disabled = false; });
+  }
+
+  function enter(k) {
+    KEY = (k || '').trim();
+    if (!KEY) { say($('gateMsg'), 'اكتب كود الإدارة الأول.'); return; }
+    $('login').disabled = true;
+    load().then(function () { $('login').disabled = false; });
+  }
+
+  $('login').addEventListener('click', function () { enter($('key').value); });
+  $('key').addEventListener('keydown', function (e) { if (e.key === 'Enter') enter($('key').value); });
+  $('btnReload').addEventListener('click', function () { load(); });
+  $('btnPrint').addEventListener('click', function () { window.print(); });
+  $('btnSites').addEventListener('click', function () { show($('sitesCard'), $('sitesCard').classList.contains('hide')); });
+  $('btnCancelSites').addEventListener('click', function () { show($('sitesCard'), false); });
+  $('btnSaveSites').addEventListener('click', saveSites);
+
+  if (DEMO) { show($('gate'), false); show($('app'), true); load(); }
+  else if (KEY) { $('key').value = KEY; enter(KEY); }
+})();
+</script>
+</body>
+</html>

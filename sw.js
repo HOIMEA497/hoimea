@@ -1,8 +1,9 @@
-var CACHE = 'hoi-safety-v36';
+var CACHE = 'hoi-safety-v37';
 var ASSETS = [
   './',
   './index.html',
   './admin.html',
+  './dashboard.html',
   './styles.css',
   './app.js',
   './extras.js',
@@ -42,7 +43,7 @@ self.addEventListener('fetch', function (e) {
 
   // the admin page is network first, so a republished admin.html shows up
   // immediately even on a phone that has an old copy cached
-  if (/\/admin\.html$/.test(url.pathname)) {
+  if (/\/(admin|dashboard)\.html$/.test(url.pathname)) {
     e.respondWith(
       fetch(e.request).then(function (resp) {
         var copy = resp.clone();

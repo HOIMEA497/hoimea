@@ -187,6 +187,7 @@ var state = {
   sentAt: 0,        // وقت آخر إرسال ناجح لتقرير الإكسل
   sending: false,
   sendErr: '',
+  pending: null,     // تقرير مستني الشبكة (بيتبعت لوحده)
   sendMsg: '',
   sendPct: 0,
   code: '',
@@ -196,7 +197,7 @@ var state = {
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
 var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
-var APP_VER = '36';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
+var APP_VER = '37';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
 
 /* الباكدج الشغال والباكدجات المقفولة.
    الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
@@ -902,6 +903,9 @@ function viewExport() {
       (state.sending ? ' disabled' : '') + '>ارسل التقرير وابدء باكدج جديد</button></div>' +
       (state.sending ? '<div class="issue"><b>بنبعت التقرير</b><span id="sendtxt">' + esc(state.sendMsg || 'بنجهّز التقرير...') + '</span><div class="progress" style="margin-top:8px"><i id="sendbar" style="width:' + (state.sendPct || 0) + '%"></i></div></div>' : '') +
       (state.sentAt && !state.sending ? '<div class="issue ok"><b>اتبعث</b>تقرير الإكسل وصل في ' + esc(new Date(state.sentAt).toLocaleString('ar-EG')) + '</div>' : '') +
+      (state.pending && !state.sending ? '<div class="issue warn"><b>التقرير مستني الشبكة</b>محفوظ على التليفون، وهيبعت لوحده أول ما النت يرجع' +
+        (state.pending.tries ? ' (محاولات: ' + state.pending.tries + ')' : '') +
+        '<button type="button" class="btn ghost" style="min-height:36px;margin-top:6px" data-act="retry-send">ابعت دلوقتي</button></div>' : '') +
       (state.sendErr && !state.sending ? '<div class="issue bad"><b>مش اتبعت</b>' + esc(state.sendErr) +
         '<button type="button" class="btn ghost" style="min-height:36px;margin-top:6px" data-act="send-report">جرّب تاني</button></div>' : '') +
       '</div>';
@@ -977,6 +981,7 @@ function bindEvents() {
     else if (act === 'download') { doDownload(); }
     else if (act === 'upload') { doUpload(); }
     else if (act === 'send-report') { doSendReport(); }
+    else if (act === 'retry-send') { retryQueuedSend(true); }
     else if (act === 'reset') { doReset(); }
     else if (act === 'check-set') {
       var sid = t.getAttribute('data-step');
@@ -1718,6 +1723,101 @@ function newSendId() {
   try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < 12; i++) a[i] = Math.floor(Math.random() * 256); }
   return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
 }
+/* ---- ملخص التقرير للوحة المتابعة: بيتبعت مع نفس الطلب، مش بيغيّر التقرير نفسه ---- */
+function sendSummary() {
+  var notes = [];
+  STEPS.forEach(function (st) {
+    var t = String(state.notes[st.id] || '').trim();
+    if (t) notes.push({ s: st.folder + ' - ' + st.title, t: t.slice(0, 600) });
+  });
+  var g = String(state.globalNote || '').trim();
+  if (g) notes.push({ s: 'ملاحظة عامة', t: g.slice(0, 600) });
+  var issues = [];
+  STEPS.forEach(function (st) {
+    var ck = state.checks[st.id] || {};
+    (st.checks || []).forEach(function (c) { if (ck[c.id] === false) issues.push(c.q); });
+  });
+  return {
+    site: String(state.meta.siteName || '').trim().slice(0, 30),
+    section: state.meta.section || '',
+    photos: state.shots.length,
+    missing: missingSteps().length,
+    notes: notes,
+    issues: issues
+  };
+}
+
+/* ---- إرسال تلقائي لما النت يرجع ----
+   التقرير بيتحفظ على التليفون بنفس رقم الإرسال، فلو المحاولة كانت وصلت
+   السيرفر والرد ضاع، المحاولة الجديدة بترجع "وصل" من غير ما يتبعت مرتين. */
+var PEND_KEY = 'pendingSend';
+var pendTimer = null;
+function pkgSig() {
+  var first = state.shots.length ? state.shots[0].ts : 0;
+  return [state.shots.length, first, String(state.meta.siteName || ''), String(state.meta.date || '')].join('|');
+}
+function pendView(item) {
+  return item ? { at: item.at, tries: item.tries || 0, name: item.name, size: item.blob ? item.blob.size : 0 } : null;
+}
+async function queueSend(item) {
+  state.pending = pendView(item);
+  try { await idbPut('kv', item, PEND_KEY); } catch (e) {}
+  startPendTimer();
+  render();
+}
+async function dropQueuedSend() {
+  state.pending = null;
+  try { await idbDel('kv', PEND_KEY); } catch (e) {}
+}
+function startPendTimer() {
+  if (pendTimer) return;
+  pendTimer = setInterval(function () { retryQueuedSend(false); }, 45000);
+}
+async function loadQueuedSend() {
+  var item = null;
+  try { item = await idbGet('kv', PEND_KEY); } catch (e) { item = null; }
+  if (!item || !item.blob) { state.pending = null; return null; }
+  state.pending = pendView(item);
+  startPendTimer();
+  return item;
+}
+async function retryQueuedSend(manual) {
+  if (state.sending) return;
+  var item = null;
+  try { item = await idbGet('kv', PEND_KEY); } catch (e) { item = null; }
+  if (!item || !item.blob) { state.pending = null; render(); return; }
+  if (navigator.onLine === false) {
+    if (manual) toast('النت لسه واصل مش شغال - هيحاول لوحده');
+    return;
+  }
+  state.sending = true; state.sendErr = ''; state.sendMsg = 'بنبعت التقرير اللي مستني...'; state.sendPct = 20;
+  render();
+  try {
+    var fd = new FormData();
+    fd.append('file', new File([item.blob], item.name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    fd.append('site', item.site || '');
+    fd.append('officer', item.officer || '');
+    fd.append('date', item.date || todayISO());
+    if (item.summary) fd.append('summary', item.summary);
+    var res = await postReport(CONFIG.uploadUrl + '?report=1', fd, { 'x-upload-token': item.code || state.code, 'x-app-ver': APP_VER, 'x-send-id': item.id });
+    if (res.status < 200 || res.status >= 300) throw { kind: 'http', status: res.status };
+    var same = pkgSig() === item.sig;
+    await dropQueuedSend();
+    state.sending = false;
+    state.sentAt = Date.now();
+    if (same) { await finishPackage('sent'); toast('التقرير اللي كان مستني اتبعت - الباكدج اتقفل وبدأت واحد جديد'); }
+    else { render(); toast('التقرير اللي كان مستني اتبعت'); }
+  } catch (e) {
+    state.sending = false;
+    item.tries = (item.tries || 0) + 1;
+    item.at = Date.now();
+    try { await idbPut('kv', item, PEND_KEY); } catch (er) {}
+    state.pending = pendView(item);
+    render();
+    if (manual) toast('لسه مش قادر يبعت - هيحاول لوحده تاني');
+  }
+}
+
 async function doSendReport() {
   if (state.sending || !CONFIG.uploadUrl) return;
   state.sending = true;
@@ -1737,14 +1837,17 @@ async function doSendReport() {
     if (!pg.ok) { sendProg('النت ضعيف جدًا، بنجرب تاني...', 18); pg = await pingServer(6000); }
     if (!pg.ok) throw { kind: 'weaknet' };
     if (pg.ms > 2500) sendProg('النت بطيء، الإرسال ممكن ياخد وقت...', 20);
+    var siteField = ((state.meta.siteName || '') + ' ' + (state.meta.section || '')).trim();
     var sendId = newSendId();
+    var summaryJson = JSON.stringify(sendSummary());
     var res = null, tries = 2;
     for (var attempt = 1; attempt <= tries; attempt++) {
       var fd2 = new FormData();
       fd2.append('file', new File([blob], nm, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-      fd2.append('site', ((state.meta.siteName || '') + ' ' + (state.meta.section || '')).trim());
+      fd2.append('site', siteField);
       fd2.append('officer', state.meta.officer || '');
       fd2.append('date', state.meta.date || todayISO());
+      fd2.append('summary', summaryJson);
       sendProg(attempt > 1 ? 'الرفع وقف، بنحاول تاني على اتصال جديد...' : 'بنرفع الملف...', 20);
       try {
         res = await postReport(CONFIG.uploadUrl + '?report=1', fd2, { 'x-upload-token': state.code, 'x-app-ver': APP_VER, 'x-send-id': sendId });
@@ -1763,10 +1866,21 @@ async function doSendReport() {
   } catch (e) {
     state.sending = false;
     var k = e && e.kind;
-    state.sendErr = k === 'weaknet' ? 'النت ضعيف جدًا، السيرفر مش بيرد. جرّب لما النت يتحسن.'
-      : k === 'stall' ? 'الرفع واقف. اتأكد من النت وجرّب تاني.'
-      : k === 'noreply' ? 'السيرفر ما ردّش. ممكن يكون وصل، اتأكد مع مسؤول السلامة قبل ما تبعته تاني.'
-      : e && e.status === 401 ? 'الكود مش مظبوط.'
+    var netish = k === 'weaknet' || k === 'net' || k === 'stall' || k === 'noreply' ||
+      (k === 'http' && e.status >= 500);
+    if (netish && CONFIG.uploadUrl) {
+      /* الشبكة قطعت: التقرير بيتحفظ على التليفون وهيبعت لوحده أول ما ترجع */
+      await queueSend({
+        id: sendId, name: nm, blob: blob, site: siteField, officer: state.meta.officer || '',
+        date: state.meta.date || todayISO(), summary: summaryJson, code: state.code,
+        sig: pkgSig(), at: Date.now(), tries: 0
+      });
+      state.sendErr = 'النت قطع قبل ما التقرير يوصل. التقرير محفوظ على التليفون وهيبعت لوحده أول ما الشبكة ترجع.';
+      render();
+      toast('التقرير محفوظ على التليفون - هيبعت لوحده لما النت يرجع');
+      return;
+    }
+    state.sendErr = e && e.status === 401 ? 'الكود مش مظبوط.'
       : 'جرّب تاني. اتأكد من النت ومن الكود.';
     render();
     toast('التقرير مش اتبعت');
@@ -1886,6 +2000,7 @@ window.__appBack = function () {
 /* ---------------- boot ---------------- */
 async function boot() {
   showLocalCopyNotice();
+  window.addEventListener('online', function () { retryQueuedSend(false); });
   var ok = await openDB();
   if (ok) {
     state.storage = 'indexeddb';
@@ -1931,7 +2046,10 @@ async function boot() {
 
   bindEvents();
   state.screen = 'home';
+  /* تقرير كان مستني الشبكة من مرة فاتت: بنعرضه وبنحاول تاني */
+  var queued = await loadQueuedSend();
   render();
+  if (queued && navigator.onLine !== false) setTimeout(function () { retryQueuedSend(false); }, 2500);
   quietRefresh();
 
   if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !window.Hoimea) {
