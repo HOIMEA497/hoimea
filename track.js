@@ -180,8 +180,7 @@
   function loadingHtml() {
     return '<div class="card tk-loading" id="tk_loading" style="margin-top:12px">' +
       '<span class="tk-spin" aria-hidden="true"></span>' +
-      '<b>بجيبها…</b>' +
-      '<span class="sub">بنسأل البوابة كل 3 ثواني لحد ما موقع العربية ييجي.</span>' +
+      '<b>انتظر قليلا</b>' +
       '</div>';
   }
   function timeoutHtml() {
