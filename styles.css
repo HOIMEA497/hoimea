@@ -274,4 +274,4 @@ p{margin:6px 0}
 
 .local-copy{position:fixed;left:0;right:0;bottom:0;z-index:99;background:#a3271d;color:#fff;padding:12px 14px;font-weight:700;font-size:14px;text-align:center}
 
-@media (max-width:380px){.topbar{gap:6px;padding-left:12px;padding-right:12px}.topstat{font-size:11px}.topback{font-size:12px;padding:5px 8px}.topback .ar{display:none}}
+@media (max-width:430px){.topbar{gap:6px;padding-left:12px;padding-right:12px}.topstat{font-size:11px}.topback{font-size:12px;padding:5px 8px}.topback .ar{display:none}}
