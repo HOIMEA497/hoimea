@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  var DATA_URL = 'sites.json?v=52';
+  var DATA_URL = 'sites.json?v=53';
   var LOC_URL = 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/site-loc';
   var MAX_RESULTS = 12;
 
@@ -152,9 +152,9 @@
   function showPoint() {
     var e = document.getElementById('st_point');
     if (!e) return;
-    e.textContent = (S.form.lat == null)
+    e.innerHTML = (S.form.lat == null)
       ? 'دوس على الخريطة تحدد مكان الموقع'
-      : 'النقطة: ' + S.form.lat.toFixed(5) + ', ' + S.form.lon.toFixed(5);
+      : 'النقطة: <span dir="ltr" style="display:inline-block">' + S.form.lat.toFixed(5) + ', ' + S.form.lon.toFixed(5) + '</span>';
   }
 
   function gmapsUrl(r) {
@@ -210,7 +210,7 @@
       '<input id="st_fcode" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="الكود"></div>' +
       '<div class="field"><label>مكان الموقع على الخريطة</label>' +
       '<div id="st_fmap" class="tk-map" style="margin-top:0"></div>' +
-      '<div class="sub" id="st_point" style="margin-top:6px">' + (f.lat == null ? 'دوس على الخريطة تحدد مكان الموقع' : 'النقطة: ' + f.lat.toFixed(5) + ', ' + f.lon.toFixed(5)) + '</div></div>' +
+      '<div class="sub" id="st_point" style="margin-top:6px">' + (f.lat == null ? 'دوس على الخريطة تحدد مكان الموقع' : 'النقطة: <span dir="ltr" style="display:inline-block">' + f.lat.toFixed(5) + ', ' + f.lon.toFixed(5) + '</span>') + '</div></div>' +
       '<div class="field"><label for="st_fr">المنطقة</label>' +
       '<input id="st_fr" autocomplete="off" placeholder="مثال: Cairo" value="' + esc(f.r) + '"></div>' +
       '<div class="field"><label for="st_fs">المنطقة الفرعية</label>' +
