@@ -1857,6 +1857,8 @@ async function doSendReport() {
     sendProg('بنجهّز ملف الإكسل...', 14);
     var blob = await buildReportXlsx();
     var nm = 'REPORT-' + pkgFolderName().replace(/\s+/g, '_') + '.xlsx';
+    if (!state.code) throw { kind: 'http', status: 401 };
+    if (/[^\x00-\xFF]/.test(String(state.code))) throw { kind: 'badcode' };
     sendProg('بنتأكد من النت...', 18);
     var pg = await pingServer(6000);
     if (!pg.ok) { sendProg('النت ضعيف جدًا، بنجرب تاني...', 18); pg = await pingServer(6000); }
@@ -1891,8 +1893,8 @@ async function doSendReport() {
   } catch (e) {
     state.sending = false;
     var k = e && e.kind;
-    var netish = k === 'weaknet' || k === 'net' || k === 'stall' || k === 'noreply' ||
-      (k === 'http' && e.status >= 500);
+    var netish = k === 'weaknet' || k === 'net' || k === 'stall' || k === 'noreply' || k === 'abort' ||
+      (k === 'http' && (e.status >= 500 || e.status === 408 || e.status === 429));
     if (netish && CONFIG.uploadUrl) {
       /* الشبكة قطعت: التقرير بيتحفظ على التليفون وهيبعت لوحده أول ما ترجع */
       await queueSend({
@@ -1905,8 +1907,23 @@ async function doSendReport() {
       toast('التقرير محفوظ على التليفون - هيبعت لوحده لما النت يرجع');
       return;
     }
-    state.sendErr = e && e.status === 401 ? 'الكود مش مظبوط.'
-      : 'جرّب تاني. اتأكد من النت ومن الكود.';
+    var why = '';
+    if (e && e.kind === 'http') why = 'السيرفر رد بكود ' + e.status;
+    else if (e && e.kind === 'abort') why = 'الاتصال اتقفل قبل ما يخلص';
+    else if (e && (e.message || e.name)) why = String(e.name || '') + ': ' + String(e.message || '').slice(0, 140);
+    else if (e && e.kind) why = String(e.kind);
+    try { console.error('send failed', e); window.__lastSendErr = why; } catch (x) {}
+    if (e && e.status === 401) {
+      state.sendErr = state.code ? 'الكود مش مظبوط. اتأكد منه وجرّب تاني.' : 'الكود مش محفوظ على الجهاز ده. ادخل كود مسؤول السلامة الأول (من شاشة بيانات الموقع) وبعدين ابعت.';
+    } else if (e && e.kind === 'badcode') {
+      state.sendErr = 'الكود فيه حروف عربي أو رموز مش مسموحة. امسحه واكتبه بالإنجليزي والأرقام بس (غيّر لغة الكيبورد).';
+    } else if (e && e.kind === 'http' && e.status === 413) {
+      state.sendErr = 'التقرير كبير على السيرفر (413). قلل عدد الصور أو ابعت من التليفون. (' + why + ')';
+    } else if (e && e.kind === 'http') {
+      state.sendErr = 'السيرفر رفض التقرير. (' + why + ') ابعت للدعم الرقم ده.';
+    } else {
+      state.sendErr = 'التقرير مش اتجهّز أو اتقطع قبل الإرسال. جرّب تاني. السبب: ' + (why || 'غير معروف');
+    }
     render();
     toast('التقرير مش اتبعت');
   }
