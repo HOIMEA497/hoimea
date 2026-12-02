@@ -486,7 +486,7 @@ function riskEnsure() {
   if (!r || typeof r !== 'object') r = state.risk = riskNew();
   r.a = r.a || {}; r.t = r.t || {}; r.extra = r.extra || [];
   r.sig = r.sig || { sup: '', safe: '' };
-  r.f99 = Object.assign(riskNew().f99, r.f99 || {});
+  if (!r.f99 || typeof r.f99 !== 'object') r.f99 = {}; var d99 = riskNew().f99; Object.keys(d99).forEach(function (k) { if (r.f99[k] === undefined) r.f99[k] = d99[k]; });
   if (!Array.isArray(r.f99.strokes)) r.f99.strokes = [];
   return r;
 }
@@ -773,13 +773,12 @@ function skSave(cv) {
 function sketchAfterRender() {
   var cv = document.getElementById('skcv');
   if (!cv) return;
-  var f = riskEnsure().f99;
-  skRedraw(cv, f.strokes);
+  skRedraw(cv, riskEnsure().f99.strokes);
   var g = cv.getContext('2d'), drawing = false, cur = null;
   function pos(ev) { var b = cv.getBoundingClientRect(); return [Math.round((ev.clientX - b.left) * cv.width / b.width), Math.round((ev.clientY - b.top) * cv.height / b.height)]; }
   cv.addEventListener('pointerdown', function (ev) {
     drawing = true; try { cv.setPointerCapture(ev.pointerId); } catch (x) {}
-    cur = { c: SK.color, w: SK.w, p: [pos(ev)] }; f.strokes.push(cur); skRedraw(cv, f.strokes); ev.preventDefault();
+    cur = { c: SK.color, w: SK.w, p: [pos(ev)] }; var fs = riskEnsure().f99.strokes; fs.push(cur); skRedraw(cv, fs); ev.preventDefault();
   });
   cv.addEventListener('pointermove', function (ev) {
     if (!drawing) return; var p = pos(ev), q = cur.p[cur.p.length - 1];
@@ -801,7 +800,7 @@ function riskClick(act, t) {
   if (act === 'sk-color') { SK.color = t.getAttribute('data-v'); var y1 = window.pageYOffset; render(); window.scrollTo(0, y1); return true; }
   if (act === 'sk-w') { SK.w = parseInt(t.getAttribute('data-v'), 10); var y2 = window.pageYOffset; render(); window.scrollTo(0, y2); return true; }
   if (act === 'sk-undo') { var ff = riskEnsure().f99; ff.strokes.pop(); var cv1 = document.getElementById('skcv'); if (cv1) { skRedraw(cv1, ff.strokes); skSave(cv1); } return true; }
-  if (act === 'sk-clear') { var f2 = riskEnsure().f99; f2.strokes = []; var cv2 = document.getElementById('skcv'); if (cv2) { skRedraw(cv2, f2.strokes); skSave(cv2); } return true; }
+  if (act === 'sk-clear') { var f2 = riskEnsure().f99; f2.strokes.length = 0; f2.sketch = ''; var cv2 = document.getElementById('skcv'); if (cv2) { skRedraw(cv2, f2.strokes); skSave(cv2); } return true; }
   if (act === 'sk-done') { state.screen = 'f99'; render(); return true; }
   if (act === 'f99-next') {
     var ms = f99Missing();
