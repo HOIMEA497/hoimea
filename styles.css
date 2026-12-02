@@ -356,3 +356,4 @@ p{margin:6px 0}
 .tk-spin{width:18px;height:18px;border:2px solid #cfd8e0;border-top-color:#0B5FA5;border-radius:50%;display:inline-block;flex:0 0 auto;animation:tk-spin .8s linear infinite}
 @keyframes tk-spin{to{transform:rotate(360deg)}}
 .st-meta{display:block;font-size:12px;color:#5b6b78;margin-top:2px}
+.st-team{display:inline-block;margin-top:8px;font-size:12px;color:#0a4a2f;background:#e3f4e8;border:1px solid #c4e0d2;border-radius:999px;padding:2px 10px}
