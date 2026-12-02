@@ -5,11 +5,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b5fa5">
 <title>HOIMEA</title>
-<link rel="manifest" href="manifest.webmanifest?v=37">
+<link rel="manifest" href="manifest.webmanifest?v=38">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=37">
+<link rel="stylesheet" href="styles.css?v=38">
 </head>
 <body>
+<div id="intro" class="intro" dir="ltr" aria-hidden="true">
+  <div class="intro-card"><img src="icons/logo.png" alt="HOI MEA"></div>
+  <div class="intro-line"></div>
+  <div class="intro-tag">SITE SAFETY PACKAGE</div>
+  <div class="intro-by">By.Mohamed Sabry</div>
+</div>
+<script>
+(function(){
+  var el=document.getElementById('intro');
+  try{ if(sessionStorage.getItem('hoiIntro')){ el.parentNode.removeChild(el); return; } sessionStorage.setItem('hoiIntro','1'); }catch(e){}
+  var gone=false;
+  function done(){ if(gone) return; gone=true; el.classList.add('intro-out'); setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); },350); }
+  el.addEventListener('click',done); el.addEventListener('touchstart',done,{passive:true});
+  setTimeout(done,2500);
+})();
+</script>
 <header class="topbar">
   <div class="brand">
     <img class="brand-logo" src="icons/logo.png" alt="HOI MEA">
@@ -31,9 +47,9 @@
 
 <div id="overlay"></div>
 <div id="toast" class="toast" hidden></div>
-<script src="extras.js?v=37"></script>
-<script src="xlsx.js?v=37"></script>
-<script src="pdf.js?v=37"></script>
-<script src="app.js?v=37"></script>
+<script src="extras.js?v=38"></script>
+<script src="xlsx.js?v=38"></script>
+<script src="pdf.js?v=38"></script>
+<script src="app.js?v=38"></script>
 </body>
 </html>
