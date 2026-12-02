@@ -475,6 +475,7 @@ function quietRefresh() {
 }
 function render() {
   if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !riskComplete()) { state.screen = 'risk'; toast('كمّل تقييم المخاطر الأول: كل البنود إجبارية'); }
+  if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !f99Complete()) { state.screen = 'f99'; toast('كمّل خطة الطوارئ F99 الأول: إلزامية'); }
   if (state.screen === 'start' && !_mxStartTried && mxNeedsSync()) { _mxStartTried = true; setTimeout(quietRefresh, 0); }
   var html = '';
   if (state.screen === 'home') html = viewHome();
@@ -483,6 +484,7 @@ function render() {
   else if (state.screen === 'start') html = viewStart();
   else if (state.screen === 'risk') html = viewRisk();
   else if (state.screen === 'f99') html = viewF99();
+  else if (state.screen === 'f99s') html = viewSketch();
   else if (state.screen === 'steps') html = viewSteps();
   else if (state.screen === 'step') html = viewStep();
   else if (state.screen === 'export') html = viewExport();
@@ -500,6 +502,7 @@ function render() {
   renderTabs();
   window.scrollTo(0, 0);
   if (state.screen === 'risk') riskAfterRender();
+  if (state.screen === 'f99s') sketchAfterRender();
   suspNotes();
 }
 
@@ -509,8 +512,8 @@ function renderTop() {
   var n = state.shots.length;
   var d = doneSteps();
   var tbk = document.getElementById('topback');
-  if (tbk) tbk.style.display = ['start','risk','f99','steps','step','report','export','archive'].indexOf(state.screen) >= 0 ? '' : 'none';
-  if (['home','matrix','ppe','start','risk','f99'].indexOf(state.screen) >= 0) { $topstat.textContent = ''; return; }
+  if (tbk) tbk.style.display = ['start','risk','f99','f99s','steps','step','report','export','archive'].indexOf(state.screen) >= 0 ? '' : 'none';
+  if (['home','matrix','ppe','start','risk','f99','f99s'].indexOf(state.screen) >= 0) { $topstat.textContent = ''; return; }
   $topstat.innerHTML = '<span class="mono">' + n + '</span> صورة · <span class="mono">' + d + '/' + STEPS.length + '</span> خطوة';
 }
 
@@ -967,8 +970,8 @@ function bindEvents() {
     var act = t.getAttribute('data-act');
     var stepId = t.getAttribute('data-step');
     if (riskClick(act, t)) return;
-    if (act === 'begin') { saveMeta(); state.screen = riskComplete() ? 'steps' : 'risk'; render(); }
-    else if (act === 'resume') { saveMeta(); state.screen = riskComplete() ? 'steps' : 'risk'; render(); }
+    if (act === 'begin') { saveMeta(); state.screen = !riskComplete() ? 'risk' : (!f99Complete() ? 'f99' : 'steps'); render(); }
+    else if (act === 'resume') { saveMeta(); state.screen = !riskComplete() ? 'risk' : (!f99Complete() ? 'f99' : 'steps'); render(); }
     else if (act === 'open-step') { state.stepId = stepId; state.screen = 'step'; render(); }
     else if (act === 'capture') { startCapture(stepId); }
     else if (act === 'del-shot') { delShot(t.getAttribute('data-id')); }
@@ -1592,6 +1595,7 @@ async function doBuild() {
     ]);
     entries.push({ path: folder + '/REPORT.xlsx', blob: res[0], date: new Date() });
     try { var rp = await RiskPdf.build(); entries.push({ path: folder + '/RISK-ASSESSMENT.pdf', blob: rp, date: new Date() }); } catch (er) {}
+    try { var sk = riskEnsure().f99.sketch; if (sk) entries.push({ path: folder + '/F99-SKETCH.png', blob: await (await fetch(sk)).blob(), date: new Date() }); } catch (er) {}
     if (res[1]) entries.push({ path: folder + '/REPORT.pdf', blob: res[1], date: new Date() });
     var ordered = [];
     FOLDERS.forEach(function (f) {

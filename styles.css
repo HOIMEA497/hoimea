@@ -322,3 +322,11 @@ p{margin:6px 0}
 .rex{border-top:1px dashed var(--line);margin-top:10px;padding-top:6px}
 .f99r{display:flex;border:1px solid #222;margin:-1px 0}.f99l{width:46%;background:#e8f1f9;padding:8px;font-weight:700;font-size:14px}.f99v{flex:1;padding:8px;font-size:15px;word-break:break-word}
 .btn[aria-disabled="true"]{opacity:.55}
+.skcv{width:100%;max-width:420px;aspect-ratio:3/4;background:#fff;border:1.5px solid #7a869a;border-radius:10px;touch-action:none;display:block;margin:8px auto}
+.skbar{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:6px 0}
+.skbar .btn{flex:1;min-width:110px}
+.skc{width:40px;height:40px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px #7a869a;padding:0}
+.skc.on{box-shadow:0 0 0 3px #0b5fa5}
+.skw{padding:10px 14px;border-radius:10px;border:1.5px solid #7a869a;background:#fff;font:inherit}
+.skw.on{background:#0b5fa5;color:#fff;border-color:#0b5fa5}
+.skprev{width:100%;max-width:240px;display:block;margin:0 auto 8px;border:1px solid #b7c2cc;border-radius:8px;background:#fff}

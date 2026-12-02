@@ -116,7 +116,7 @@ var ReportPdf = (function () {
   }
 
   /* ---------- ملخص الملاحظات ---------- */
-  function summaryBlock(state) {
+  function summaryBlock() {
     var g = state.g;
     bar(g, state.y, 22, 'ملخص الملاحظات');
     state.y += 22;
@@ -145,7 +145,7 @@ var ReportPdf = (function () {
     lines.forEach(function (ln) {
       var wrapped = wrap(g, ln.t, CW - 12, 9);
       var h = Math.max(18, wrapped.length * 12 + 6);
-      if (state.y > M + 2 && ensure(state, h)) { nextPage(); summaryBar(); }
+      if (state.y > M + 2 && ensure(state, h)) { nextPage(); summaryBar(); g = state.g; }
       box(g, M, state.y, CW, h, ln.warn ? YELLOW : '#FFFFFF', BORDER);
       for (var i = 0; i < wrapped.length; i++) {
         text(g, wrapped[i], M + CW - 6, state.y + 9 + i * 12, 9, TEXT, 'right');
@@ -348,7 +348,7 @@ var ReportPdf = (function () {
   }
 
   /* ---------- تقييم المخاطر وخطة الطوارئ ---------- */
-  function riskBlock() {
+  async function riskBlock() {
     function need(h) { if (ensure(state, h)) nextPage(); }
     need(60);
     bar(state.g, state.y, 22, 'تقييم المخاطر (HOI-QHS-F99)');
@@ -362,8 +362,7 @@ var ReportPdf = (function () {
       ls.forEach(function (l, k) { text(state.g, l, M + CW - 6, state.y + 8 + k * 11, 8.5, TEXT, 'right', i === 0); });
       state.y += h;
     }
-    state.y += 8;
-    need(60);
+    nextPage();
     bar(state.g, state.y, 22, 'خطة طوارئ الموقع (F99)');
     state.y += 22;
     f99Lines().forEach(function (r) {
@@ -377,6 +376,19 @@ var ReportPdf = (function () {
       state.y += h;
     });
     state.y += 8;
+    var sk = riskEnsure().f99.sketch;
+    if (sk) {
+      try {
+        var img = await new Promise(function (res, rej) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = rej; im.src = sk; });
+        var avail = H - M - 24 - state.y - 20;
+        if (avail < 200) { nextPage(); avail = H - M - 24 - state.y - 20; }
+        bar(state.g, state.y, 22, 'كروكى خطة الطوارئ والانقاذ'); state.y += 22;
+        var ih = Math.min(avail, 380), iw = ih * img.width / img.height;
+        box(state.g, M + CW - iw - 4, state.y, iw + 4, ih + 4, '#FFFFFF', BORDER);
+        state.g.drawImage(img, M + CW - iw - 2, state.y + 2, iw, ih);
+        state.y += ih + 8;
+      } catch (e) {}
+    }
   }
 
   async function build(onProg) {
@@ -386,7 +398,7 @@ var ReportPdf = (function () {
     startPage();
     headerBlock(state);
     summaryBlock(state);
-    riskBlock();
+    await riskBlock();
 
     for (var fi = 0; fi < FOLDERS.length; fi++) {
       var folder = FOLDERS[fi];

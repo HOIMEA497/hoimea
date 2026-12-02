@@ -479,7 +479,7 @@ var F99_FIXED = { project: 'VF', emerg: '(123 – 122 – 180)', company: '01002
 var RESCUE_SPECIAL = 'سبيشيال ريجر';
 
 function riskNew() {
-  return { a: {}, t: {}, extra: [], sig: { sup: '', safe: '' }, f99: { hospital: '', phone: '', rescue: '', evac: '', firstaid: '', fire: '', map: '' }, legacy: false };
+  return { a: {}, t: {}, extra: [], sig: { sup: '', safe: '' }, f99: { hospital: '', phone: '', rescue: '', evac: '', firstaid: '', fire: '', map: '', assembly: '', dist: '', eta: '', strokes: [], sketch: '', saved: false }, legacy: false };
 }
 function riskEnsure() {
   var r = state.risk;
@@ -487,12 +487,24 @@ function riskEnsure() {
   r.a = r.a || {}; r.t = r.t || {}; r.extra = r.extra || [];
   r.sig = r.sig || { sup: '', safe: '' };
   r.f99 = Object.assign(riskNew().f99, r.f99 || {});
+  if (!Array.isArray(r.f99.strokes)) r.f99.strokes = [];
   return r;
 }
 function riskItemStep(i) { return RISK_LINK[i + 1] || ('rk' + (i + 1 < 10 ? '0' : '') + (i + 1)); }
 function riskAnswer(i) { return riskEnsure().a[i + 1] || ''; }
 function riskAnsweredCount() { var n = 0; for (var i = 0; i < RISK_ITEMS.length; i++) if (riskAnswer(i)) n++; return n; }
 function riskComplete() { var r = riskEnsure(); return !!r.legacy || riskAnsweredCount() === RISK_ITEMS.length; }
+function f99Missing() {
+  var f = riskEnsure().f99, o = [];
+  if (!String(f.hospital || '').trim()) o.push('اقرب مستشفى');
+  if (!f.rescue) o.push('المسؤول عن الانقاذ');
+  if (!String(f.assembly || '').trim()) o.push('نقطة التجمع');
+  if (!(parseFloat(String(f.dist).replace(',', '.')) >= 0) || String(f.dist).trim() === '') o.push('المسافة المقدرة (كم)');
+  if (!(parseFloat(String(f.eta).replace(',', '.')) >= 0) || String(f.eta).trim() === '') o.push('الوقت المتوقع للوصول (دقيقة)');
+  if (!f.strokes.length || !f.sketch) o.push('رسم الكروكى');
+  return o;
+}
+function f99Complete() { var r = riskEnsure(); return !!r.legacy || (!!r.f99.saved && f99Missing().length === 0); }
 function riskCounts() {
   var c = { ok: 0, bad: 0, na: 0, none: 0 };
   for (var i = 0; i < RISK_ITEMS.length; i++) { var v = riskAnswer(i); c[v || 'none']++; }
@@ -679,7 +691,7 @@ function viewF99() {
   if (f.rescue && people.indexOf(f.rescue) < 0) people = [f.rescue].concat(people);
   function ro(l, v) { return '<div class="f99r"><div class="f99l">' + l + '</div><div class="f99v">' + esc(v || '-') + '</div></div>'; }
   function inp(l, key, ph) { return '<div class="field"><label>' + l + '</label><input data-f99="' + key + '" value="' + esc(f[key] || '') + '" placeholder="' + (ph || '') + '"></div>'; }
-  var h = '<h1>خطة طوارئ الموقع</h1><p class="sub">HOI-QHS-F99 · الأرقام والبيانات الأساسية بتتعبى لوحدها</p>';
+  var h = '<h1>خطة طوارئ الموقع</h1><p class="sub">HOI-QHS-F99 · إلزامية قبل الخطوات · الأرقام والبيانات الأساسية بتتعبى لوحدها</p>';
   h += '<div class="card f99">' +
     ro('رقم الموقع', m.siteName) + ro('التاريخ', fmtDate(m.date || todayISO())) +
     ro('اسم المشروع', F99_FIXED.project) + ro('اسم المسؤول', m.officer) +
@@ -693,11 +705,69 @@ function viewF99() {
     people.map(function (n) { return '<option value="' + esc(n) + '"' + (f.rescue === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' +
     ((typeof teamList === 'function' && !teamList().length) ? '<p class="sub">مفيش أسماء فريق في بيانات الموقع. ارجع لبيانات الموقع وضيف الفريق.</p>' : '') + '</div>' +
     inp('المسؤول عن اخلاء الموقع', 'evac') + inp('المسؤول عن الاسعافات الاوليه', 'firstaid') + inp('المسؤول عن مكافحه الحريق', 'fire') +
-    '<div class="field"><label>خريطه الطوارئ والانقاذ (نقطة التجمع، مسار الإخلاء)</label><textarea data-f99="map" placeholder="اوصف الخريطة">' + esc(f.map || '') + '</textarea></div>' +
+    inp('نقطة التجمع', 'assembly', 'اكتب مكان نقطة التجمع') +
+    '<div class="field"><label>المسافة المقدرة (كم)</label><input data-f99="dist" inputmode="decimal" value="' + esc(f.dist || '') + '" placeholder="مثال: 12"></div>' +
+    '<div class="field"><label>الوقت المتوقع للوصول (دقيقة)</label><input data-f99="eta" inputmode="numeric" value="' + esc(f.eta || '') + '" placeholder="مثال: 20"></div>' +
+    '<div class="field"><label>ملاحظات على الخريطة (اختياري)</label><textarea data-f99="map" placeholder="اوصف الخريطة">' + esc(f.map || '') + '</textarea></div>' +
     '</div>';
-  h += '<div class="btn-row"><button type="button" class="btn" data-act="f99-next">كمّل للخطوات</button></div>';
+  h += '<div class="card"><div class="f99l" style="margin-bottom:8px">كروكى خطة الطوارئ والانقاذ</div>' +
+    (f.sketch ? '<img class="skprev" src="' + f.sketch + '" alt="الكروكى">' : '<p class="sub">لسه ما اترسمش.</p>') +
+    '<div class="btn-row"><button type="button" class="btn secondary" data-act="f99-sketch">' + (f.sketch ? 'عدّل الرسم' : 'ارسم الكروكى') + '</button></div></div>';
+  var miss = f99Missing();
+  h += '<div class="issue ' + (miss.length ? 'bad' : 'ok') + '" id="f99block" style="margin:8px 0">' + (miss.length ? '<b>خطة الطوارئ مش مكتملة</b>ناقص: ' + miss.join('، ') : '<b>خطة الطوارئ مكتملة</b>دوس احفظ وكمّل') + '</div>';
+  h += '<div class="btn-row"><button type="button" class="btn" data-act="f99-next"' + (miss.length ? ' style="opacity:.55"' : '') + '>احفظ وكمّل للخطوات</button></div>';
   h += '<div class="btn-row"><button type="button" class="btn ghost" data-act="risk-back">→ تقييم المخاطر</button></div>';
   return h;
+}
+
+/* ---- كروكى F99 ---- */
+var SK = { color: '#111111', w: 4, cur: null, undo: [] };
+var SK_W = 600, SK_H = 800;
+function viewSketch() {
+  var h = '<h1>كروكى خطة الطوارئ</h1><p class="sub">ارسم بإصبعك: نقطة التجمع ومسار الإخلاء والمستشفى</p>';
+  h += '<div class="card"><div class="skbar">' +
+    [['#111111', 'أسود'], ['#d11a1a', 'أحمر']].map(function (c) { return '<button type="button" class="skc' + (SK.color === c[0] ? ' on' : '') + '" data-act="sk-color" data-v="' + c[0] + '" style="background:' + c[0] + '" aria-label="' + c[1] + '"></button>'; }).join('') +
+    [[2, 'رفيع'], [4, 'وسط'], [8, 'تخين']].map(function (w) { return '<button type="button" class="skw' + (SK.w === w[0] ? ' on' : '') + '" data-act="sk-w" data-v="' + w[0] + '">' + w[1] + '</button>'; }).join('') +
+    '</div><canvas id="skcv" class="skcv" width="' + SK_W + '" height="' + SK_H + '"></canvas>' +
+    '<div class="skbar"><button type="button" class="btn secondary" data-act="sk-undo">تراجع</button><button type="button" class="btn secondary" data-act="sk-clear">مسح</button></div></div>';
+  h += '<div class="btn-row"><button type="button" class="btn" data-act="sk-done">تمام، ارجع لخطة الطوارئ</button></div>';
+  return h;
+}
+function skRedraw(cv, strokes) {
+  var g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  strokes.forEach(function (st) {
+    g.strokeStyle = st.c; g.lineWidth = st.w; g.fillStyle = st.c;
+    var p = st.p;
+    if (p.length === 1) { g.beginPath(); g.arc(p[0][0], p[0][1], st.w / 2, 0, 6.2832); g.fill(); return; }
+    g.beginPath(); g.moveTo(p[0][0], p[0][1]);
+    for (var i = 1; i < p.length; i++) g.lineTo(p[i][0], p[i][1]);
+    g.stroke();
+  });
+}
+function skSave(cv) {
+  var f = riskEnsure().f99;
+  f.sketch = f.strokes.length ? cv.toDataURL('image/png') : '';
+  persistKV();
+}
+function sketchAfterRender() {
+  var cv = document.getElementById('skcv');
+  if (!cv) return;
+  var f = riskEnsure().f99;
+  skRedraw(cv, f.strokes);
+  var g = cv.getContext('2d'), drawing = false, cur = null;
+  function pos(ev) { var b = cv.getBoundingClientRect(); return [Math.round((ev.clientX - b.left) * cv.width / b.width), Math.round((ev.clientY - b.top) * cv.height / b.height)]; }
+  cv.addEventListener('pointerdown', function (ev) {
+    drawing = true; try { cv.setPointerCapture(ev.pointerId); } catch (x) {}
+    cur = { c: SK.color, w: SK.w, p: [pos(ev)] }; f.strokes.push(cur); skRedraw(cv, f.strokes); ev.preventDefault();
+  });
+  cv.addEventListener('pointermove', function (ev) {
+    if (!drawing) return; var p = pos(ev), q = cur.p[cur.p.length - 1];
+    cur.p.push(p); g.strokeStyle = cur.c; g.lineWidth = cur.w; g.lineCap = 'round'; g.beginPath(); g.moveTo(q[0], q[1]); g.lineTo(p[0], p[1]); g.stroke(); ev.preventDefault();
+  });
+  function end() { if (!drawing) return; drawing = false; cur = null; skSave(cv); }
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
 }
 
 /* ---- أحداث ---- */
@@ -708,7 +778,17 @@ function riskClick(act, t) {
     riskFlush(); state.screen = 'f99'; render(); return true;
   }
   if (act === 'risk-back') { riskFlush(); state.screen = 'risk'; render(); return true; }
-  if (act === 'f99-next') { riskFlush(); state.screen = 'steps'; render(); return true; }
+  if (act === 'f99-sketch') { riskFlush(); state.screen = 'f99s'; render(); return true; }
+  if (act === 'sk-color') { SK.color = t.getAttribute('data-v'); var y1 = window.pageYOffset; render(); window.scrollTo(0, y1); return true; }
+  if (act === 'sk-w') { SK.w = parseInt(t.getAttribute('data-v'), 10); var y2 = window.pageYOffset; render(); window.scrollTo(0, y2); return true; }
+  if (act === 'sk-undo') { var ff = riskEnsure().f99; ff.strokes.pop(); var cv1 = document.getElementById('skcv'); if (cv1) { skRedraw(cv1, ff.strokes); skSave(cv1); } return true; }
+  if (act === 'sk-clear') { var f2 = riskEnsure().f99; f2.strokes = []; var cv2 = document.getElementById('skcv'); if (cv2) { skRedraw(cv2, f2.strokes); skSave(cv2); } return true; }
+  if (act === 'sk-done') { state.screen = 'f99'; render(); return true; }
+  if (act === 'f99-next') {
+    var ms = f99Missing();
+    if (ms.length) { toast('ناقص: ' + ms.join('، ')); var b2 = document.getElementById('f99block'); if (b2) b2.scrollIntoView({ block: 'center' }); return true; }
+    riskEnsure().f99.saved = true; riskFlush(); state.screen = 'steps'; render(); return true;
+  }
   if (act === 'sig-clear') {
     var k = t.getAttribute('data-sig'); riskEnsure().sig[k] = ''; persistKV(); render(); return true;
   }
@@ -717,6 +797,11 @@ function riskClick(act, t) {
   return false;
 }
 function riskFlush() { persistKV(); }
+document.addEventListener('input', function (e) {
+  var t = e.target; if (!t || !t.getAttribute) return;
+  var fk = t.getAttribute('data-f99');
+  if (fk) { riskEnsure().f99[fk] = t.value; persistKV(); }
+});
 document.addEventListener('change', function (e) {
   var t = e.target;
   if (!t || !t.getAttribute) return;
@@ -773,7 +858,8 @@ function f99Lines() {
     ['ارقام الطوارئ الرئيسية', F99_FIXED.emerg], ['رقم الطوارئ الخاص بالشركة', F99_FIXED.company],
     ['اقرب مستشفى للموقع', f.hospital], ['اسم السائق ورقمه', ((m.driver || '') + ' ' + (f.phone || '')).trim()],
     ['المسؤول عن الانقاذ داخل الموقع', f.rescue], ['المسؤول عن اخلاء الموقع', f.evac],
-    ['المسؤول عن الاسعافات الاوليه', f.firstaid], ['المسؤول عن مكافحه الحريق', f.fire], ['خريطه الطوارئ والانقاذ', f.map]
+    ['المسؤول عن الاسعافات الاوليه', f.firstaid], ['المسؤول عن مكافحه الحريق', f.fire], ['نقطة التجمع', f.assembly],
+    ['المسافة المقدرة (كم)', f.dist], ['الوقت المتوقع للوصول (دقيقة)', f.eta], ['ملاحظات الخريطة', f.map]
   ];
 }
 
