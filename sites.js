@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  var DATA_URL = 'sites.json?v=53';
+  var DATA_URL = 'sites.json?v=54';
   var LOC_URL = 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/site-loc';
   var MAX_RESULTS = 12;
 
@@ -210,6 +210,7 @@
       '<input id="st_fcode" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="الكود"></div>' +
       '<div class="field"><label>مكان الموقع على الخريطة</label>' +
       '<div id="st_fmap" class="tk-map" style="margin-top:0"></div>' +
+      '<button type="button" class="btn ghost" data-st="myloc" style="margin-top:8px">اختر موقعي</button>' +
       '<div class="sub" id="st_point" style="margin-top:6px">' + (f.lat == null ? 'دوس على الخريطة تحدد مكان الموقع' : 'النقطة: <span dir="ltr" style="display:inline-block">' + f.lat.toFixed(5) + ', ' + f.lon.toFixed(5) + '</span>') + '</div></div>' +
       '<div class="field"><label for="st_fr">المنطقة</label>' +
       '<input id="st_fr" autocomplete="off" placeholder="مثال: Cairo" value="' + esc(f.r) + '"></div>' +
@@ -252,6 +253,28 @@
   function rerender() { if (window.__app && window.__app.render) window.__app.render(); }
 
   /* ---------------- الحفظ ---------------- */
+  /* زرار «اختر موقعي»: بياخد موقع الجهاز ويحطه على الخريطة */
+  function myLocation() {
+    var btn = document.querySelector('[data-st="myloc"]');
+    var box = document.getElementById('st_saveerr');
+    if (box) box.innerHTML = '';
+    if (!navigator.geolocation) {
+      showSaveErr('مقدرتش أجيب موقعك، اسمح للتطبيق بالموقع أو حدد على الخريطة.');
+      return;
+    }
+    var label = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'بجيب موقعك...'; }
+    navigator.geolocation.getCurrentPosition(function (p) {
+      if (btn) { btn.disabled = false; btn.textContent = label; }
+      var lat = p.coords.latitude, lon = p.coords.longitude;
+      placeFormMarker(lat, lon);
+      if (S.formMap) { try { S.formMap.setView([lat, lon], 17); } catch (e) {} }
+    }, function () {
+      if (btn) { btn.disabled = false; btn.textContent = label; }
+      showSaveErr('مقدرتش أجيب موقعك، اسمح للتطبيق بالموقع أو حدد على الخريطة.');
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  }
+
   function save() {
     if (S.saving) return;
     var n = normNo(S.form.n);
@@ -297,6 +320,7 @@
     else if (a === 'retry') { S.err = ''; load(); }
     else if (a === 'add') { S.mode = 'add'; S.form = { n: S.q || '', code: '', r: '', s: '', lat: null, lon: null }; S.saving = false; rerender(); }
     else if (a === 'back') { S.mode = 'search'; rerender(); }
+    else if (a === 'myloc') myLocation();
     else if (a === 'save') save();
   });
 
