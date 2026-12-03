@@ -2,7 +2,7 @@
    بيتحمّل قبل app.js: بيقفل الشاشة بشاشة دخول، وبعد ما الحساب يتأكد بيحمّل باقي التطبيق. */
 (function () {
   var FN = 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task';
-  var V = '64';
+  var V = '65';
   var K = { t: 'hoimea.token', r: 'hoimea.role', n: 'hoimea.name', u: 'hoimea.username' };
   var S = { token: '', role: '', name: '', username: '' };
   var ROLE_AR = { owner: 'مالك التطبيق', admin: 'أدمن', safety: 'مسؤول سلامة', field: 'ميداني' };
@@ -92,6 +92,12 @@
     + '#hoi-sheet .hr{font-size:13px;color:#5a6b80;margin:2px 0 12px}'
     + '#hoi-sheet a,#hoi-sheet button.hb2{display:block;width:100%;box-sizing:border-box;text-align:right;padding:13px;border:1px solid #e2e9f1;border-radius:11px;margin-top:8px;background:#f7fafd;color:#12233a;font:inherit;font-weight:700;text-decoration:none;font-size:15px}'
     + '#hoi-sheet button.hout{background:#fdeceb;color:#a3271d;border-color:#f6d6d3}'
+    + '#hoi-sheet .pwf{display:none;margin-top:10px;border-top:1px solid #e2e9f1;padding-top:10px}'
+    + '#hoi-sheet .pwf.on{display:block}'
+    + '#hoi-sheet .pwf label{display:block;font-size:12.5px;font-weight:700;color:#12233a;margin:8px 0 4px}'
+    + '#hoi-sheet .pwf input{width:100%;box-sizing:border-box;padding:11px;border:1px solid #cdd8e4;border-radius:10px;font:inherit;font-size:15px}'
+    + '#hoi-sheet .pwf .msg{font-size:12.5px;font-weight:700;margin-top:8px;min-height:16px}'
+    + '#hoi-sheet .pwf .msg.bad{color:#a3271d}#hoi-sheet .pwf .msg.good{color:#177245}'
     + 'body.role-field [data-nav="track"]{display:none!important}';
   function style() { var s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); }
 
@@ -162,10 +168,42 @@
       + '<div class="hr">' + esc(ROLE_AR[S.role] || S.role) + (S.username ? ' · ' + esc(S.username) : '') + '</div>'
       + (canManage ? '<a href="account.html?v=' + V + '">الحسابات والأدوار</a>' : '')
       + (canAlerts ? '<a href="alerts.html?v=' + V + '">تنبيهات المواقع</a>' : '')
+      + '<button type="button" class="hb2" id="hoi-pwbtn">تغيير كلمة السر</button>'
+      + '<div class="pwf" id="hoi-pwf">'
+      + '<label for="hoi-pwo">كلمة السر الحالية</label><input id="hoi-pwo" type="password" autocomplete="current-password" dir="ltr">'
+      + '<label for="hoi-pwn">كلمة السر الجديدة (6 أحرف على الأقل)</label><input id="hoi-pwn" type="password" autocomplete="new-password" dir="ltr">'
+      + '<label for="hoi-pwc">تأكيد كلمة السر الجديدة</label><input id="hoi-pwc" type="password" autocomplete="new-password" dir="ltr">'
+      + '<button type="button" class="hb2" id="hoi-pwsave" style="background:#0b5fa5;color:#fff;border-color:#0b5fa5">حفظ كلمة السر</button>'
+      + '<div class="msg" id="hoi-pwmsg"></div>'
+      + '</div>'
       + '<button type="button" class="hb2" id="hoi-cls">إغلاق</button>'
       + '<button type="button" class="hb2 hout" id="hoi-out">تسجيل الخروج</button>'
       + '</div>';
     sh.style.display = 'flex';
+    sh.querySelector('#hoi-pwbtn').onclick = function () { sh.querySelector('#hoi-pwf').classList.toggle('on'); };
+    sh.querySelector('#hoi-pwsave').onclick = function () {
+      var msg = sh.querySelector('#hoi-pwmsg');
+      var o = sh.querySelector('#hoi-pwo').value, n = sh.querySelector('#hoi-pwn').value, c = sh.querySelector('#hoi-pwc').value;
+      msg.className = 'msg';
+      if (!o) { msg.className = 'msg bad'; msg.textContent = 'اكتب كلمة السر الحالية.'; return; }
+      if (n.length < 6) { msg.className = 'msg bad'; msg.textContent = 'كلمة السر الجديدة 6 أحرف على الأقل.'; return; }
+      if (n !== c) { msg.className = 'msg bad'; msg.textContent = 'التأكيد مش مطابق.'; return; }
+      msg.textContent = 'بنحفظ...';
+      of.call(window, FN + '?au=passwd', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-user-token': S.token },
+        body: JSON.stringify({ old: o, new: n })
+      }).then(function (r) { return r.json().catch(function () { return { ok: false }; }); }).then(function (j) {
+        if (j && j.ok) {
+          msg.className = 'msg good';
+          msg.textContent = 'اتغيرت كلمة السر. إنت لسه داخل بنفس الجلسة.';
+          sh.querySelector('#hoi-pwo').value = ''; sh.querySelector('#hoi-pwn').value = ''; sh.querySelector('#hoi-pwc').value = '';
+        } else {
+          msg.className = 'msg bad';
+          msg.textContent = (j && j.error) ? j.error : 'مش قادرين نحفظ. جرّب تاني.';
+        }
+      }).catch(function () { msg.className = 'msg bad'; msg.textContent = 'مفيش اتصال.'; });
+    };
     sh.querySelector('#hoi-cls').onclick = function () { sh.style.display = 'none'; };
     sh.querySelector('#hoi-out').onclick = function () {
       clear();

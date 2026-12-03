@@ -68,6 +68,17 @@
   </div>
 
   <div class="hide" id="wrap">
+    <div class="card" id="selfpw">
+      <b>تغيير كلمة السر بتاعتي</b>
+      <div class="note">لازم كلمة السر الحالية. بعد الحفظ تفضل داخل بنفس الجلسة.</div>
+      <label for="spw-o">كلمة السر الحالية</label><input id="spw-o" type="password" autocomplete="current-password" dir="ltr">
+      <div class="grid2">
+        <div><label for="spw-n">الجديدة (6 أحرف على الأقل)</label><input id="spw-n" type="password" autocomplete="new-password" dir="ltr"></div>
+        <div><label for="spw-c">تأكيد الجديدة</label><input id="spw-c" type="password" autocomplete="new-password" dir="ltr"></div>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="btn" id="spw-save">حفظ كلمة السر</button></div>
+      <div class="err" id="spw-msg"></div>
+    </div>
     <div class="tabs">
       <button data-tab="users" class="on">المستخدمين</button>
       <button data-tab="add">إضافة حساب</button>
@@ -167,7 +178,7 @@
             }).join('') + '</select><button class="btn sec sm" data-rolesave="' + u.id + '">حفظ الدور</button></div>';
           }
         } else {
-          acts = '<span class="pill rd">حساب محمي - مينفعش يتعدل</span>';
+          acts = '<span class="pill rd">حساب المالك - محدش يقدر يعدله</span><button class="btn sec sm" data-selfpw="1">غيّر كلمة سرك</button>';
         }
         return '<div class="urow">' +
           '<div class="utop"><b>' + esc(u.name) + '</b> <span class="pill bl">' + (ROLE_AR[u.role] || u.role) + '</span> ' + (u.active ? '<span class="pill gn">شغال</span>' : '<span class="pill rd">موقوف</span>') + '</div>' +
@@ -206,6 +217,11 @@
       });
       return;
     }
+    if (b.hasAttribute('data-selfpw')) {
+      var box2 = document.getElementById('selfpw');
+      if (box2) { box2.scrollIntoView({ behavior: 'smooth', block: 'center' }); var i3 = document.getElementById('spw-o'); if (i3) i3.focus(); }
+      return;
+    }
     if (b.hasAttribute('data-rolesave')) {
       var rid = b.getAttribute('data-rolesave'), sel = document.querySelector('select[data-rolesel="' + rid + '"]');
       if (!sel) return;
@@ -219,6 +235,20 @@
       });
     }
   });
+
+  $('spw-save').onclick = function () {
+    var o = $('spw-o').value, n = $('spw-n').value, c = $('spw-c').value, m = $('spw-msg');
+    m.className = 'err';
+    if (!o) { m.textContent = 'اكتب كلمة السر الحالية.'; return; }
+    if (n.length < 6) { m.textContent = 'كلمة السر الجديدة 6 أحرف على الأقل.'; return; }
+    if (n !== c) { m.textContent = 'التأكيد مش مطابق.'; return; }
+    m.textContent = 'بنحفظ...';
+    api('passwd', { body: { old: o, new: n } }).then(function (j) {
+      if (!j.ok) { m.textContent = j.error || 'مش قادرين نحفظ.'; return; }
+      m.className = 'ok'; m.textContent = 'اتغيرت كلمة السر. إنت لسه داخل بنفس الجلسة.';
+      $('spw-o').value = ''; $('spw-n').value = ''; $('spw-c').value = '';
+    }).catch(function () { m.textContent = 'مفيش اتصال.'; });
+  };
 
   $('bAdd').onclick = function () {
     $('aerr').textContent = '';
