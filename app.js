@@ -195,7 +195,7 @@ var state = {
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
 var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
-var APP_VER = '37';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
+var APP_VER = '38';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
 
 /* الباكدج الشغال والباكدجات المقفولة.
    الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
@@ -464,7 +464,7 @@ function mxNeedsSync() {
   return !d.records.some(function (r) { return r.group === 'Drivers' || r.group === 'Cars'; });
 }
 function quietRefresh() {
-  if (_mxQuiet || !CONFIG.dataUrl || !state.code || navigator.onLine === false) return;
+  if (_mxQuiet || !CONFIG.dataUrl || (!state.code && !HOIAUTH()) || navigator.onLine === false) return;
   _mxQuiet = true;
   refreshData('matrix').then(function (ok) {
     _mxQuiet = false;
@@ -1950,8 +1950,8 @@ async function doSendReport() {
     await hoiLoad(['xlsx.js']);
     var blob = await buildReportXlsx();
     var nm = 'REPORT-' + pkgFolderName().replace(/\s+/g, '_') + '.xlsx';
-    if (!state.code) throw { kind: 'http', status: 401 };
-    if (/[^\x00-\xFF]/.test(String(state.code))) throw { kind: 'badcode' };
+    if (!state.code && !HOIAUTH()) throw { kind: 'http', status: 401 };
+    if (state.code && /[^\x00-\xFF]/.test(String(state.code))) throw { kind: 'badcode' };
     var siteField = ((state.meta.siteName || '') + ' ' + (state.meta.section || '')).trim();
     var summaryJson = JSON.stringify(sendSummary());
     sendProg('بنتأكد من النت...', 18);
@@ -1969,7 +1969,7 @@ async function doSendReport() {
       fd2.append('summary', summaryJson);
       sendProg(attempt > 1 ? 'الرفع وقف، بنحاول تاني على اتصال جديد...' : 'بنرفع الملف...', 20);
       try {
-        res = await postReport(CONFIG.uploadUrl + '?report=1', fd2, { 'x-upload-token': state.code, 'x-app-ver': APP_VER, 'x-send-id': sendId });
+        res = await postReport(CONFIG.uploadUrl + '?report=1', fd2, { 'x-upload-token': state.code || '', 'x-app-ver': APP_VER, 'x-send-id': sendId });
         break;
       } catch (e2) {
         if (attempt >= tries || !e2 || e2.kind === 'http') throw e2;
@@ -2039,7 +2039,7 @@ async function doUpload() {
     fd.append('date', state.meta.date || todayISO());
     var res = await fetch(CONFIG.uploadUrl, {
       method: 'POST',
-      headers: { 'x-upload-token': state.code, 'x-app-ver': APP_VER },
+      headers: { 'x-upload-token': state.code || '', 'x-app-ver': APP_VER },
       body: fd
     });
     if (res.status === 401) await noteAuthRefused(res);
@@ -2322,12 +2322,11 @@ async function noteAuthRefused(res) {
   return false;
 }
 async function refreshData(kind) {
-  if (!CONFIG.dataUrl || !state.code) return false;
+  if (!CONFIG.dataUrl || (!state.code && !HOIAUTH())) return false;
   try {
-    var res = await fetch(CONFIG.dataUrl + '?data=' + kind, {
-      cache: 'no-store',
-      headers: { 'x-officer-code': state.code, 'x-app-ver': APP_VER }
-    });
+    var hdr = { 'x-app-ver': APP_VER };
+    if (state.code) hdr['x-officer-code'] = state.code;
+    var res = await fetch(CONFIG.dataUrl + '?data=' + kind, { cache: 'no-store', headers: hdr });
     if (res.status === 401 && await noteAuthRefused(res)) return false;
     if (!res.ok) return false;
     var j = await res.json();
@@ -2339,6 +2338,9 @@ async function refreshData(kind) {
     return false;
   }
 }
+
+/* الجلسة: لما يكون فيه حساب مسجّل دخول، الكود الشخصي مش مطلوب */
+function HOIAUTH() { try { return window.HOI && window.HOI.token ? window.HOI : null; } catch (e) { return null; } }
 
 /* ---------------- HOI Matrix ---------------- */
 // (كان هنا PIN محلي ثابت للشاشة - اتشال: مفيش بوابة محلية، الصلاحية على السيرفر)
@@ -2435,7 +2437,7 @@ function viewCodeGate(kind, back) {
 
 function viewMatrix() {
   var back = '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:12px">→ الرئيسية</button>';
-  if (!state.code) return viewCodeGate('matrix', back);
+  if (!state.code && !HOIAUTH()) return viewCodeGate('matrix', back);
   if (!mxData().length) {
     return back + '<h1>HOI Matrix</h1><div class="card"><p>البيانات لسه مجابتش.</p>' +
       '<button type="button" class="btn" data-act="data-refresh" data-kind="matrix">نزّل البيانات</button>' +
@@ -2525,7 +2527,7 @@ function renderPPEList() {
   if (el) el.innerHTML = ppeListHtml();
 }
 function viewPPE() {
-  if (!state.code) return viewCodeGate('ppe', '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:12px">→ الرئيسية</button>');
+  if (!state.code && !HOIAUTH()) return viewCodeGate('ppe', '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:12px">→ الرئيسية</button>');
   if (!ppeData().length) {
     return '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:12px">→ الرئيسية</button>' +
       '<h1>HOI PPE</h1><div class="card"><p>بيانات العدة لسه مجابتش.</p>' +

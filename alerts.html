@@ -51,11 +51,12 @@
 </header>
 <main>
   <div class="card" id="login">
-    <b>تسجيل دخول الأدمن</b>
-    <label for="nm">الاسم</label><input id="nm" autocomplete="username" autocapitalize="off">
-    <label for="cd">الكود الشخصي</label><input id="cd" type="password" autocomplete="current-password">
+    <b>تسجيل الدخول</b>
+    <div class="note">بنفس حساب التطبيق: اسم المستخدم وكلمة السر.</div>
+    <label for="nm">اسم المستخدم</label><input id="nm" autocomplete="username" autocapitalize="off" autocorrect="off" dir="ltr">
+    <label for="cd">كلمة السر</label><input id="cd" type="password" autocomplete="current-password" dir="ltr">
     <div class="err" id="lerr"></div>
-    <div class="row"><button class="btn" id="bLogin">دخول</button><button class="btn sec" id="bMgr2" type="button">إدارة الأدمنة</button></div>
+    <div class="row"><button class="btn" id="bLogin">دخول</button></div>
   </div>
 
   <div id="app" class="hide">
@@ -65,32 +66,27 @@
   </div>
 
   <div class="card hide" id="mgr">
-    <b>إدارة الأدمنة</b>
-    <div class="note">بكود الإدارة. الكود بيفضل في الصفحة دي بس ومش بيتحفظ على الجهاز.</div>
-    <label for="ak">كود الإدارة</label><input id="ak" type="password" autocomplete="off">
-    <div class="row" style="margin-top:10px"><button class="btn" id="bLoad">عرض الأدمنة</button></div>
+    <b>الحسابات والأجهزة</b>
+    <div class="note">إضافة الحسابات وتغيير الأدوار وإيقاف أي حساب بقت في صفحة «الحسابات والأدوار».</div>
+    <div class="row" style="margin-top:8px"><a class="btn sec" href="account.html" style="text-decoration:none;display:inline-block">افتح صفحة الحسابات</a><button class="btn sec" id="bLoad" type="button">تحديث القائمة</button></div>
     <div class="err" id="merr"></div>
-    <table id="ut" class="hide"><thead><tr><th>الاسم</th><th>الأجهزة</th><th>آخر دخول</th><th></th></tr></thead><tbody></tbody></table>
-    <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
-    <b>إضافة أدمن أو تغيير كوده</b>
-    <label for="un">الاسم</label><input id="un" autocomplete="off">
-    <label for="uc">الكود الشخصي (6 أحرف على الأقل)</label><input id="uc" type="password" autocomplete="new-password">
-    <div class="row" style="margin-top:10px"><button class="btn" id="bAdd">حفظ</button></div>
+    <table id="ut"><thead><tr><th>الاسم</th><th>الدور</th><th>الأجهزة</th><th>آخر دخول</th><th></th></tr></thead><tbody></tbody></table>
   </div>
 </main>
 <script>
 (function () {
   var FN = document.body.getAttribute('data-fn');
-  var TK = ''; try { TK = localStorage.getItem('hoimea.admintoken') || ''; } catch (e) {}
-  var ME = ''; try { ME = localStorage.getItem('hoimea.adminname') || ''; } catch (e) {}
+  var TK = ''; try { TK = localStorage.getItem('hoimea.token') || localStorage.getItem('hoimea.admintoken') || ''; } catch (e) {}
+  var ME = ''; try { ME = localStorage.getItem('hoimea.name') || localStorage.getItem('hoimea.adminname') || ''; } catch (e) {}
+  var MYROLE = ''; try { MYROLE = localStorage.getItem('hoimea.role') || ''; } catch (e) {}
   var HL = (location.search.match(/[?&]a=(\d+)/) || [])[1] || '';
   var $ = function (i) { return document.getElementById(i); };
-  var timer = null, AK = '';
+  var timer = null;
 
   function api(op, opt) {
     opt = opt || {};
     var h = { 'content-type': 'application/json' };
-    if (opt.admin) h['x-admin-key'] = AK; else if (TK) h['x-admin-token'] = TK;
+    if (TK) h['x-user-token'] = TK;
     return fetch(FN + '?au=' + op + (opt.q || ''), { method: opt.body ? 'POST' : 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined })
       .then(function (r) { return r.json().catch(function () { return { ok: false }; }).then(function (j) { j._st = r.status; return j; }); });
   }
@@ -107,10 +103,11 @@
     $('login').classList.toggle('hide', loggedIn);
     $('app').classList.toggle('hide', !loggedIn);
     ['bPush', 'bAll', 'bMgr', 'bOut'].forEach(function (i) { $(i).classList.toggle('hide', !loggedIn); });
-    if (!loggedIn) { $('mgr').classList.add('hide'); $('who').textContent = 'للأدمن فقط'; }
+    if (!loggedIn) { $('mgr').classList.add('hide'); $('who').textContent = 'للأدمن ومسؤول السلامة'; }
+    else if (ME) { $('who').textContent = ME; }
   }
   function logout() {
-    try { localStorage.removeItem('hoimea.admintoken'); } catch (e) {}
+    try { localStorage.removeItem('hoimea.admintoken'); localStorage.removeItem('hoimea.token'); localStorage.removeItem('hoimea.role'); localStorage.removeItem('hoimea.name'); localStorage.removeItem('hoimea.username'); } catch (e) {}
     TK = ''; clearInterval(timer); show(false);
   }
 
@@ -151,10 +148,12 @@
   $('bOut').onclick = function () { unsubPush().then(logout); };
   $('bLogin').onclick = function () {
     $('lerr').textContent = '';
-    api('login', { body: { name: $('nm').value, code: $('cd').value } }).then(function (j) {
-      if (!j.ok) { $('lerr').textContent = 'الاسم أو الكود غلط'; return; }
-      TK = j.token; try { localStorage.setItem('hoimea.admintoken', TK); localStorage.setItem('hoimea.adminname', j.name); } catch (e) {}
-      $('cd').value = ''; start();
+    api('login', { body: { username: $('nm').value.trim(), password: $('cd').value } }).then(function (j) {
+      if (!j.ok) { $('lerr').textContent = 'اسم المستخدم أو كلمة السر غلط، أو الحساب موقوف.'; return; }
+      if (['owner', 'admin', 'safety'].indexOf(j.role) < 0) { $('lerr').textContent = 'الحساب ده مش من حقه يشوف التنبيهات.'; return; }
+      TK = j.token; MYROLE = j.role; ME = j.name;
+      try { localStorage.setItem('hoimea.token', TK); localStorage.setItem('hoimea.role', j.role); localStorage.setItem('hoimea.name', j.name); localStorage.setItem('hoimea.username', j.username || ''); } catch (e) {}
+      $('cd').value = ''; $('who').textContent = j.name; start();
     }).catch(function () { $('lerr').textContent = 'مفيش اتصال'; });
   };
   $('cd').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('bLogin').click(); });
@@ -187,35 +186,27 @@
   }
 
   /* ---- إدارة الأدمنة ---- */
-  $('bMgr').onclick = function () { $('mgr').classList.toggle('hide'); };
-  $('bMgr2').onclick = function () { $('mgr').classList.toggle('hide'); };
+  $('bMgr').onclick = function () { $('mgr').classList.toggle('hide'); if (!$('mgr').classList.contains('hide')) loadUsers(); };
   function loadUsers() {
-    AK = $('ak').value; $('merr').textContent = '';
-    api('users', { admin: true }).then(function (j) {
-      if (!j.ok) { $('merr').textContent = 'كود الإدارة غلط'; $('ut').classList.add('hide'); return; }
-      $('ut').classList.remove('hide');
+    $('merr').textContent = '';
+    api('users').then(function (j) {
+      if (!j.ok) { $('merr').textContent = (j._st === 403 || j._st === 401) ? 'الحساب ده مش من حقه إدارة المستخدمين.' : 'فشل تحميل الحسابات.'; return; }
       $('ut').querySelector('tbody').innerHTML = j.users.map(function (u) {
-        return '<tr><td>' + esc(u.name) + (u.active ? '' : ' <span class="pill rd">موقوف</span>') + '</td><td>' + u.devices + '</td><td>' + (u.last_login ? cairo(u.last_login) : '-') + '</td>' +
-          '<td><button class="btn ' + (u.active ? 'bad' : 'sec') + '" data-uid="' + u.id + '" data-on="' + (u.active ? 0 : 1) + '">' + (u.active ? 'إيقاف' : 'تفعيل') + '</button> ' + (u.active ? '<button class="btn sec" data-test="' + u.id + '">إشعار تجريبي</button>' : '') + '</td></tr>';
+        return '<tr><td>' + esc(u.name) + (u.active ? '' : ' <span class="pill rd">موقوف</span>') + '</td><td>' + esc(u.role) + '</td><td>' + u.devices + '</td><td>' + (u.last_login ? cairo(u.last_login) : '-') + '</td>' +
+          '<td>' + (u.active ? '<button class="btn sec" data-test="' + u.id + '">إشعار تجريبي</button>' : '') + '</td></tr>';
       }).join('');
     });
   }
   $('bLoad').onclick = loadUsers;
   $('ut').addEventListener('click', function (e) {
     var t = e.target.closest('button[data-test]');
-    if (t) { api('testpush', { admin: true, body: { id: Number(t.getAttribute('data-test')) } }).then(function (j) { $('merr').textContent = j.ok ? ('إشعار تجريبي لجهاز ' + j.total + ' (وصل ' + j.sent + ') - ده لصاحب الحساب ده بس.') : 'فشل'; }); return; }
-    var b = e.target.closest('button[data-uid]'); if (!b) return;
-    api('userset', { admin: true, body: { id: Number(b.getAttribute('data-uid')), active: b.getAttribute('data-on') === '1' } }).then(loadUsers);
+    if (t) { api('testpush', { body: { id: Number(t.getAttribute('data-test')) } }).then(function (j) { $('merr').textContent = j.ok ? ('إشعار تجريبي لجهاز ' + j.total + ' (وصل ' + j.sent + ') - لصاحب الحساب ده بس.') : 'فشل'; }); return; }
   });
-  $('bAdd').onclick = function () {
-    AK = $('ak').value;
-    api('useradd', { admin: true, body: { name: $('un').value, code: $('uc').value } }).then(function (j) {
-      if (!j.ok) { $('merr').textContent = j.error || 'فشل الحفظ (راجع كود الإدارة)'; return; }
-      $('uc').value = ''; $('merr').textContent = j.updated ? 'اتغير كود الأدمن وفُعّل.' : 'اتضاف الأدمن.'; loadUsers();
-    });
-  };
 
-  if (TK) start(); else show(false);
+  if (TK) {
+    if (MYROLE && ['owner', 'admin', 'safety'].indexOf(MYROLE) < 0) { show(false); $('lerr').textContent = 'الحساب ده مش من حقه يشوف التنبيهات.'; }
+    else { start(); }
+  } else show(false);
   if (ME) $('nm').value = ME;
   document.addEventListener('visibilitychange', function () { if (!document.hidden && TK) load(); });
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.type === 'alert' && TK) load(); });

@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b5fa5">
+<title>HOIMEA - الحسابات والأدوار</title>
+<style>
+  :root{--blue:#0b5fa5;--ink:#12233a;--muted:#5a6b80;--line:#e2e9f1;--bg:#eef3f8;--ok:#177245;--err:#a3271d;--warn:#8a5a00}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;font-size:15px;line-height:1.55}
+  header{background:var(--blue);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  header img{width:38px;height:38px;border-radius:9px;background:#fff;padding:3px;object-fit:contain}
+  header b{font-size:18px}
+  header .sub{display:block;font-size:12px;opacity:.9}
+  .sp{flex:1}
+  .hb{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);color:#fff;padding:8px 13px;border-radius:10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block}
+  main{max-width:900px;margin:0 auto;padding:14px 14px 40px}
+  .card{background:#fff;border-radius:14px;box-shadow:0 1px 3px rgba(16,38,64,.10);padding:14px 16px;margin-bottom:12px}
+  .card>b{display:block;margin-bottom:8px;font-size:16px}
+  label{display:block;font-weight:700;font-size:13px;margin:10px 0 4px}
+  input,select{width:100%;padding:11px 12px;border:1px solid #cdd8e4;border-radius:10px;font:inherit;font-size:16px;background:#fff}
+  .btn{background:var(--blue);color:#fff;border:0;border-radius:10px;padding:11px 16px;font:inherit;font-weight:800;cursor:pointer}
+  .btn.sec{background:#eaf2fa;color:var(--blue)}
+  .btn.bad{background:#fdeceb;color:var(--err)}
+  .btn.sm{padding:7px 11px;font-size:13px;border-radius:9px}
+  .err{color:var(--err);font-weight:700;margin-top:8px;min-height:20px;font-size:13.5px}
+  .ok{color:var(--ok);font-weight:700;margin-top:8px;font-size:13.5px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .hide{display:none}
+  table{width:100%;border-collapse:collapse}
+  td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;font-size:13.5px;vertical-align:middle}
+  th{color:var(--muted);font-size:12.5px}
+  .pill{display:inline-block;padding:2px 9px;border-radius:20px;font-size:12px;font-weight:800;white-space:nowrap}
+  .pill.rd{background:#eef2f6;color:var(--muted)}
+  .pill.bl{background:#e8f1fb;color:var(--blue)}
+  .pill.gn{background:#e7f5ee;color:var(--ok)}
+  .note{font-size:12.5px;color:var(--muted);margin-top:6px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media(max-width:520px){.grid2{grid-template-columns:1fr}}
+  .tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+  .tabs button{flex:1;min-width:110px;padding:10px;border-radius:11px;border:1px solid #cdd8e4;background:#fff;font:inherit;font-weight:800;color:var(--muted);cursor:pointer}
+  .tabs button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+</style>
+</head>
+<body data-fn="https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task">
+<header>
+  <img src="icons/logo.png" alt="HOI MEA">
+  <div><b>الحسابات والأدوار</b><span class="sub" id="who">-</span></div>
+  <div class="sp"></div>
+  <a class="hb" href="index.html">التطبيق</a>
+  <a class="hb hide" id="bAlerts" href="alerts.html">التنبيهات</a>
+  <button class="hb" id="bOut">خروج</button>
+</header>
+<main>
+  <div class="card hide" id="deny">
+    <b>مش مسموح</b>
+    <div class="note">الصفحة دي لمالك التطبيق والأدمن بس.</div>
+  </div>
+
+  <div class="hide" id="wrap">
+    <div class="tabs">
+      <button data-tab="users" class="on">المستخدمين</button>
+      <button data-tab="add">إضافة حساب</button>
+      <button data-tab="ops">التقارير والباكدجات</button>
+      <button data-tab="set">إعدادات</button>
+    </div>
+
+    <div class="card" id="tab-users">
+      <b>كل الحسابات</b>
+      <div class="note">كل حساب له دور. المالك واحد بس ومينفعش يتعدل أو يتوقف من هنا.</div>
+      <div style="overflow-x:auto"><table id="ut"><thead><tr><th>الاسم</th><th>اليوزر</th><th>الدور</th><th>الحالة</th><th>أجهزة</th><th>آخر دخول</th><th></th></tr></thead><tbody></tbody></table></div>
+      <div class="err" id="uerr"></div>
+    </div>
+
+    <div class="card hide" id="tab-add">
+      <b>إضافة حساب جديد</b>
+      <label for="an">الاسم</label><input id="an" autocomplete="off" placeholder="مثال: أحمد السيد">
+      <div class="grid2">
+        <div><label for="au">اسم المستخدم</label><input id="au" autocomplete="off" dir="ltr" placeholder="ahmed.elsayed"></div>
+        <div><label for="ap">كلمة السر (6 أحرف على الأقل)</label><input id="ap" type="password" autocomplete="new-password" dir="ltr"></div>
+      </div>
+      <label for="ar">الدور</label><select id="ar"></select>
+      <div class="row" style="margin-top:12px"><button class="btn" id="bAdd">حفظ الحساب</button></div>
+      <div class="err" id="aerr"></div>
+      <div class="note">الميداني بيشوف الباكدج وHOI Matrix وHOI PPE ومواقع المواقع بس. مسؤول السلامة بيشوف كل حاجة من غير إشعارات نشاط المستخدمين.</div>
+    </div>
+
+    <div class="card hide" id="tab-ops">
+      <b>التقارير المرفوعة</b>
+      <div style="overflow-x:auto"><table id="rt"><thead><tr><th>الموقع</th><th>القسم</th><th>المسؤول</th><th>اليوم</th><th>صور</th><th>ملاحظات</th><th>وقت الرفع</th></tr></thead><tbody></tbody></table></div>
+      <b style="margin-top:16px;display:block">الباكدجات</b>
+      <div style="overflow-x:auto"><table id="pt"><thead><tr><th>اليوم</th><th>الموقع</th><th>المسؤول</th><th>الحجم</th><th>الوقت</th><th></th></tr></thead><tbody></tbody></table></div>
+      <div class="err" id="oerr"></div>
+    </div>
+
+    <div class="card hide" id="tab-set">
+      <b>إعدادات التطبيق</b>
+      <div class="note">إجباري تسجيل الدخول: لو مقفول، النسخ القديمة من التطبيق (اللي على التليفونات) تقدر تشتغل بكود مسؤول السلامة بس. لو مفتوح، مفيش شغل من غير حساب.</div>
+      <div class="row" style="margin-top:12px"><button class="btn" id="bReq">تحميل الحالة</button><span id="reqState" style="font-weight:800"></span></div>
+      <div class="err" id="serr"></div>
+      <div class="note">الإعداد ده للمالك بس.</div>
+    </div>
+  </div>
+</main>
+<script>
+(function () {
+  var FN = document.body.getAttribute('data-fn');
+  var $ = function (i) { return document.getElementById(i); };
+  var TK = '', ME = {}, ROLE_AR = { owner: 'مالك', admin: 'أدمن', safety: 'مسؤول سلامة', field: 'ميداني' };
+  try { TK = localStorage.getItem('hoimea.token') || ''; } catch (e) {}
+  if (!TK) { location.replace('index.html'); return; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function cairo(iso) {
+    if (!iso) return '-';
+    try { return new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch (e) { return String(iso).slice(0, 16); }
+  }
+  function api(op, opt) {
+    opt = opt || {};
+    return fetch(FN + '?au=' + op, {
+      method: opt.body ? 'POST' : 'GET',
+      headers: { 'content-type': 'application/json', 'x-user-token': TK },
+      body: opt.body ? JSON.stringify(opt.body) : undefined
+    }).then(function (r) {
+      return r.json().catch(function () { return { ok: false }; }).then(function (j) { j._st = r.status; return j; });
+    });
+  }
+  var isOwner = false, ROLES = ['safety', 'field'];
+  function out() {
+    try { localStorage.removeItem('hoimea.token'); localStorage.removeItem('hoimea.role'); localStorage.removeItem('hoimea.name'); localStorage.removeItem('hoimea.username'); } catch (e) {}
+    location.replace('index.html');
+  }
+  $('bOut').onclick = out;
+
+  function roleOptions() {
+    var sel = $('ar');
+    sel.innerHTML = ROLES.map(function (r) { return '<option value="' + r + '">' + ROLE_AR[r] + '</option>'; }).join('');
+  }
+
+  function loadUsers() {
+    api('users').then(function (j) {
+      if (!j.ok) { $('uerr').textContent = (j._st === 401) ? 'الجلسة انتهت. اعمل دخول تاني.' : 'مش قادرين نجيب الحسابات.'; return; }
+      $('uerr').textContent = '';
+      var tb = $('ut').querySelector('tbody');
+      tb.innerHTML = (j.users || []).map(function (u) {
+        var mine = u.role === 'owner';
+        var canEdit = !mine && (isOwner || u.role !== 'admin');
+        var acts = '';
+        if (canEdit) {
+          acts += '<button class="btn ' + (u.active ? 'bad' : 'sec') + ' sm" data-uid="' + u.id + '" data-on="' + (u.active ? 0 : 1) + '">' + (u.active ? 'إيقاف' : 'تفعيل') + '</button> ';
+          acts += '<button class="btn sec sm" data-pw="' + u.id + '">باسورد</button> ';
+          if (isOwner) acts += '<button class="btn sec sm" data-role="' + u.id + '" data-cur="' + u.role + '">الدور</button>';
+        } else {
+          acts = '<span class="pill rd">محمي</span>';
+        }
+        return '<tr><td>' + esc(u.name) + '</td><td dir="ltr" style="text-align:left">' + esc(u.username) + '</td><td><span class="pill bl">' + (ROLE_AR[u.role] || u.role) + '</span></td>' +
+          '<td>' + (u.active ? '<span class="pill gn">شغال</span>' : '<span class="pill rd">موقوف</span>') + '</td>' +
+          '<td>' + (u.devices || 0) + '</td><td>' + (u.last_login ? cairo(u.last_login) : '-') + '</td><td style="white-space:nowrap">' + acts + '</td></tr>';
+      }).join('');
+      $('reqState').textContent = j.require_login ? 'مفتوح (الدخول إجباري)' : 'مقفول (النسخ القديمة شغالة بالكود)';
+    });
+  }
+
+  $('ut').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-on')) {
+      var on = b.getAttribute('data-on') === '1';
+      api('userset', { body: { id: Number(b.getAttribute('data-uid')), active: on } }).then(function (j) {
+        if (!j.ok) { $('uerr').textContent = (j.error === 'forbidden') ? 'مش مسموح تعدّل الحساب ده.' : 'فشل التعديل.'; return; }
+        loadUsers();
+      });
+      return;
+    }
+    if (b.hasAttribute('data-pw')) {
+      var p = prompt('كلمة السر الجديدة (6 أحرف على الأقل):');
+      if (!p) return;
+      api('userset', { body: { id: Number(b.getAttribute('data-pw')), password: p } }).then(function (j) {
+        $('uerr').textContent = j.ok ? 'اتغيرت كلمة السر.' : (j.error || 'فشل التغيير.');
+        if (j.ok) loadUsers();
+      });
+      return;
+    }
+    if (b.hasAttribute('data-role')) {
+      var cur = b.getAttribute('data-cur');
+      var list = ROLES.concat(isOwner ? ['admin'] : []);
+      var pick = prompt('الدور الجديد: ' + list.map(function (r) { return r + ' = ' + ROLE_AR[r]; }).join(' / '), cur);
+      if (!pick) return;
+      pick = pick.trim();
+      if (list.indexOf(pick) < 0) { $('uerr').textContent = 'دور غير معروف.'; return; }
+      api('userset', { body: { id: Number(b.getAttribute('data-role')), role: pick } }).then(function (j) {
+        $('uerr').textContent = j.ok ? 'اتغير الدور.' : (j.error === 'forbidden' ? 'مش مسموح تغيّر الدور.' : 'فشل التغيير.');
+        if (j.ok) loadUsers();
+      });
+    }
+  });
+
+  $('bAdd').onclick = function () {
+    $('aerr').textContent = '';
+    var name = $('an').value.trim(), un = $('au').value.trim(), pw = $('ap').value, role = $('ar').value;
+    if (!name || !un || pw.length < 6) { $('aerr').textContent = 'الاسم واسم المستخدم مطلوبين، وكلمة السر 6 أحرف على الأقل.'; return; }
+    api('useradd', { body: { name: name, username: un, password: pw, role: role } }).then(function (j) {
+      if (!j.ok) { $('aerr').textContent = j.error || 'فشل الحفظ.'; return; }
+      $('an').value = ''; $('au').value = ''; $('ap').value = '';
+      $('aerr').textContent = '';
+      $('uerr').textContent = 'اتضاف الحساب: ' + un;
+      tab('users'); loadUsers();
+    });
+  };
+
+  function loadOps() {
+    api('reports').then(function (j) {
+      if (!j.ok) { $('oerr').textContent = (j._st === 403) ? 'مش مسموح تشوف التقارير.' : 'فشل تحميل التقارير.'; return; }
+      $('oerr').textContent = '';
+      $('rt').querySelector('tbody').innerHTML = (j.reports || []).map(function (r) {
+        return '<tr><td>' + esc(r.site || '-') + '</td><td>' + esc(r.section || '-') + '</td><td>' + esc(r.officer || '-') + '</td><td>' + esc(r.sent_day || '') + '</td>' +
+          '<td>' + (r.photos || 0) + '</td><td>' + (r.notes_count || 0) + '</td><td>' + cairo(r.created_at) + '</td></tr>';
+      }).join('') || '<tr><td colspan="7">مفيش تقارير</td></tr>';
+    });
+    api('packages').then(function (j) {
+      if (!j.ok) return;
+      $('pt').querySelector('tbody').innerHTML = (j.packages || []).map(function (x) {
+        return '<tr><td>' + esc(x.day || '') + '</td><td>' + esc(x.site || '') + '</td><td>' + esc(x.officer || '') + '</td><td>' + x.size_mb + ' ميجا</td><td>' + esc(x.when || '') + '</td>' +
+          '<td>' + (x.url ? '<a class="btn sec sm" href="' + esc(x.url) + '" target="_blank" rel="noopener">تحميل</a>' : '') + '</td></tr>';
+      }).join('') || '<tr><td colspan="6">مفيش باكدجات</td></tr>';
+    });
+  }
+
+  function tab(name) {
+    ['users', 'add', 'ops', 'set'].forEach(function (t) {
+      var el = $('tab-' + t); if (el) el.classList.toggle('hide', t !== name);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-tab') === name);
+    });
+    if (name === 'ops') loadOps();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
+    b.onclick = function () { tab(b.getAttribute('data-tab')); };
+  });
+
+  $('bReq').onclick = function () {
+    if (!isOwner) { $('serr').textContent = 'الإعداد ده للمالك بس.'; return; }
+    var next = $('reqState').textContent.indexOf('مفتوح') === 0 ? false : true;
+    api('setting', { body: { require_login: next } }).then(function (j) {
+      if (!j.ok) { $('serr').textContent = (j.error === 'forbidden') ? 'الإعداد ده للمالك بس.' : 'فشل الحفظ.'; return; }
+      $('serr').textContent = '';
+      $('reqState').textContent = j.require_login ? 'مفتوح (الدخول إجباري)' : 'مقفول (النسخ القديمة شغالة بالكود)';
+    });
+  };
+
+  api('me').then(function (j) {
+    if (!j.ok) { out(); return; }
+    ME = j;
+    isOwner = j.role === 'owner';
+    $('who').textContent = j.name + ' · ' + (ROLE_AR[j.role] || j.role);
+    if (j.role !== 'owner' && j.role !== 'admin') { $('deny').classList.remove('hide'); return; }
+    $('wrap').classList.remove('hide');
+    if (j.role !== 'field') $('bAlerts').classList.remove('hide');
+    if (isOwner) ROLES = ['admin', 'safety', 'field'];
+    roleOptions();
+    loadUsers();
+  }).catch(function () { $('deny').classList.remove('hide'); $('deny').querySelector('.note').textContent = 'مفيش اتصال بالسيرفر. جرّب تحديث الصفحة.'; });
+})();
+</script>
+</body>
+</html>
