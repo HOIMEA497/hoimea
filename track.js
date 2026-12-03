@@ -1,11 +1,11 @@
 /* HOI Track: بيدوّر على عربية واحدة بس ويورّي موقعها على الخريطة.
-   الكود بيتطلب كل مرة وبيفضل في الميموري بس: مفيش localStorage ولا IndexedDB ولا كوكيز.
-   طبقة البيانات كلها في الدالتين trackVerify و trackFetch تحت. تبديل المصدر = سطر TRACK_SOURCE. */
+   مفيش كود: الوصول بحساب المستخدم وجلسة الدخول (مالك/أدمن/مسؤول سلامة)، والدالة بتتحقق من الدور.
+   طبقة البيانات كلها في trackFetch تحت. تبديل المصدر = سطر TRACK_SOURCE. */
 (function () {
   'use strict';
 
   var TRACK_SOURCE = 'server';        // 'server' (دالة track-get) أو 'mock' (بيانات تجريبية)
-  var TRACK_URL = 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/track-get';
+  var TRACK_URL = 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task?au=track';
   var REFRESH_MS = 60000;             // مرة كل 60 ثانية، لعربية واحدة بس
   var PENDING_POLL_MS = 3000;         // لسه مفيش بيانات: بنسأل تاني كل 3 ثواني
   var PENDING_MAX_MS = 30000;         // وبعد 30 ثانية بنوقف ونقول للمستخدم جرّب تاني
@@ -13,20 +13,13 @@
      ثم أكونت اللوحة الواحدة 9353. أول أكونت يلاقي اللوحة هو اللي بيرجع، والاختيار ده جوّه الدالة. */
 
   /* ---------------- طبقة البيانات (المكان الوحيد اللي بيتبدّل) ---------------- */
-  /* بترجع { ok:true } لو الكود صح، { ok:false, reason:'badcode'|'error' } غير كده */
-  function trackVerify(code) {
-    if (TRACK_SOURCE === 'mock') {
-      return new Promise(function (res) { setTimeout(function () { res(code ? { ok: true } : { ok: false, reason: 'badcode' }); }, 250); });
-    }
-    return trackPost({ ping: true }, code).then(function (r) { return r.ok ? { ok: true } : r; });
-  }
   /* بترجع { ok:true, found:true, lat, lon, time:ISO, speed:km/h, status:'moving'|'stopped'|'offline', account }
      أو { ok:true, found:false } لو العربية مش على أي أكونت
      أو { ok:true, pending:true } لو البوابة لسه ما جابتش بياناتها
      أو { ok:false, reason:'badcode'|'error' } */
-  function trackFetch(plate, code) {
+  function trackFetch(plate) {
     if (TRACK_SOURCE === 'mock') return mockFetch(plate);
-    return trackPost({ plate: plate }, code).then(function (r) {
+    return trackPost({ plate: plate }).then(function (r) {
       if (!r.ok) return r;
       var d = r.data || {};
       if (d.found === false) return d.pending ? { ok: true, pending: true } : { ok: true, found: false };
@@ -36,12 +29,12 @@
                speed: Number(d.speed) || 0, status: d.status || '', account: d.source_account || '' };
     });
   }
-  function trackPost(body, code) {
+  function trackPost(body) {
     var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var tm = setTimeout(function () { if (ctl) ctl.abort(); }, 20000);
     return fetch(TRACK_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-officer-code': code },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal: ctl ? ctl.signal : undefined
     }).then(function (r) {
@@ -85,7 +78,7 @@
   /* ---------------- الشاشة ---------------- */
   var T = fresh();
   function fresh() {
-    return { code: '', unlocked: false, codeErr: '', busy: false, plate: '', res: null, err: '', timer: null,
+    return { unlocked: true, busy: false, plate: '', res: null, err: '', timer: null,
              map: null, marker: null, shown: '', seq: 0, checking: false,
              polling: false, pollStart: 0, pollTimer: null, pendingTimeout: false };
   }
@@ -101,13 +94,13 @@
     return out;
   }
   /* لو الماتريكس متحمّل في الجلسة ناخده منه، وإلا بنجيبه بكود المسؤول نفسه (مش بنخزنه) */
-  function loadSuggestions(code) {
+  function loadSuggestions() {
     var local = [];
     try { local = carsPlates((window.__app && window.__app.matrixRecords) ? window.__app.matrixRecords() : []); } catch (e) {}
     if (local.length) { SUG = local; return; }
     var app = window.__app || {};
-    if (!app.matrixUrl || !code) return;
-    fetch(app.matrixUrl + '?data=matrix', { cache: 'no-store', headers: { 'x-officer-code': code, 'x-app-ver': app.appVer || '' } })
+    if (!app.matrixUrl) return;
+    fetch(app.matrixUrl + '?data=matrix', { cache: 'no-store', headers: { 'x-app-ver': app.appVer || '' } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) {
         var got = carsPlates(j && j.records);
@@ -207,16 +200,6 @@
   }
 
   function html() {
-    if (!T.unlocked) {
-      return BACK + '<h1>HOI Track</h1>' + (TRACK_SOURCE === 'mock' ? '<div class="issue" style="margin:8px 0"><b>نسخة تجريبية</b>البيانات دي وهمية لحد ما نوصّل المصدر الحقيقي.</div>' : '') +
-        '<div class="card">' +
-        '<p>تتبّع عربية واحدة على الخريطة.</p>' +
-        '<div class="field"><label for="tk_code">كود مسؤول السلامة</label>' +
-        '<input id="tk_code" type="password" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="الكود"></div>' +
-        (T.codeErr ? '<div class="issue bad"><b>' + esc(T.codeErr) + '</b></div>' : '') +
-        '<button type="button" class="btn" data-tk="unlock"' + (T.busy ? ' disabled' : '') + '>' + (T.busy ? 'بنتأكد...' : 'فتح') + '</button>' +
-        '</div>';
-    }
     var sug = plateSuggestions();
     return BACK + '<h1>HOI Track</h1>' + (TRACK_SOURCE === 'mock' ? '<div class="issue" style="margin:8px 0"><b>نسخة تجريبية</b>البيانات دي وهمية لحد ما نوصّل المصدر الحقيقي.</div>' : '') +
       '<div class="field" style="margin-top:0"><label for="tk_plate">رقم العربية</label>' +
@@ -251,7 +234,7 @@
   function pollPending() {
     if (!T.polling) return;
     var my = T.seq;
-    trackFetch(T.plate, T.code).then(function (r) {
+    trackFetch(T.plate).then(function (r) {
       if (my !== T.seq || !T.polling) return;
       if (r && r.ok && r.found) { stopPoll(); T.res = r; T.shown = T.plate; paintOut(); drawMap(); schedule(); return; }
       if (r && r.ok && !r.pending) { stopPoll(); T.res = r; paintOut(); return; }
@@ -266,7 +249,7 @@
   }
   function refresh(my) {
     if (!T.shown) return;
-    trackFetch(T.shown, T.code).then(function (r) {
+    trackFetch(T.shown).then(function (r) {
       if (my !== T.seq) return;               // خرج من الشاشة أو بدّل العربية
       if (!r || !r.ok) { schedule(); return; }   // خطأ مؤقت: بنسيب المحاولة الجاية
       var wasFound = !!(T.res && T.res.found);
@@ -324,11 +307,11 @@
     T.busy = true; T.res = null; T.err = ''; T.shown = '';
     var my = ++T.seq;
     paintOut();
-    trackFetch(plate, T.code).then(function (r) {
+    trackFetch(plate).then(function (r) {
       if (my !== T.seq) return;
       T.busy = false;
       if (!r || !r.ok) {
-        if (r && r.reason === 'badcode') { T.unlocked = false; T.code = ''; T.codeErr = 'الكود غلط'; rerender(); return; }
+        if (r && r.reason === 'badcode') { T.err = 'الحساب ده مش من حقه يشوف التتبع.'; T.res = null; paintOut(); return; }
         T.err = 'مقدرناش نوصل للخدمة. جرّب تاني بعد شوية.'; T.res = null; paintOut(); return;
       }
       T.res = r; T.shown = plate; T.pendingTimeout = false; paintOut();
@@ -342,24 +325,11 @@
   }
   function rerender() { if (window.__app && window.__app.render) window.__app.render(); }
 
-  function unlock() {
-    var inp = document.getElementById('tk_code');
-    var code = inp ? inp.value.trim() : '';
-    if (!code || T.busy) return;
-    T.busy = true; T.codeErr = ''; rerender();
-    trackVerify(code).then(function (r) {
-      T.busy = false;
-      if (r && r.ok) { T.code = code; T.unlocked = true; T.codeErr = ''; loadSuggestions(code); }
-      else { T.code = ''; T.codeErr = (r && r.reason === 'error') ? 'مقدرناش نوصل للخدمة. جرّب تاني.' : 'الكود غلط'; }
-      rerender();
-    });
-  }
 
   document.addEventListener('click', function (e) {
     var t = e.target.closest('[data-tk]'); if (!t) return;
     var a = t.getAttribute('data-tk');
-    if (a === 'unlock') unlock();
-    else if (a === 'pick') {
+    if (a === 'pick') {
       var p = t.getAttribute('data-plate') || '';
       var pi = document.getElementById('tk_plate');
       if (pi) pi.value = p;
@@ -371,20 +341,20 @@
   });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter') return;
-    if (e.target && e.target.id === 'tk_code') { e.preventDefault(); unlock(); }
-    else if (e.target && e.target.id === 'tk_plate') { e.preventDefault(); lookup(); }
+    if (e.target && e.target.id === 'tk_plate') { e.preventDefault(); lookup(); }
   });
 
   window.TRACK = {
     html: html,
     /* بعد ما الشاشة تترسم */
     mount: function () {
-      var c = document.getElementById('tk_code'); if (c && !T.codeErr) { try { c.focus(); } catch (e) {} }
+      var c = document.getElementById('tk_plate'); if (c) { try { c.focus(); } catch (e) {} }
+      loadSuggestions();
       if (T.res && T.res.found) drawMap();
     },
     /* لما يخرج من القسم: وقّف التحديث وامسح الكود والنتيجة كلها */
     leave: function () {
-      if (!T.code && !T.timer && !T.map && !T.res && !T.plate) return;
+      if (!T.timer && !T.map && !T.res && !T.plate) return;
       stopTimer(); killMap(); T = fresh();
     }
   };
