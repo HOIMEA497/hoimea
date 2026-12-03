@@ -3,6 +3,24 @@
    extras.js - ختم التاريخ والساعة، فحص وضوح الصورة، والتقرير
    ============================================================ */
 
+/* تحميل الملفات التقيلة عند الحاجة بس (خرايط، إكسل، PDF، شاشة المواقع، شاشة التتبع).
+   الملفات دي precached في الـservice worker، فبعد أول فتح بتيجي من الكاش فورًا. */
+function hoiLoad(list) {
+  window.__hoi = window.__hoi || {};
+  return Promise.all((list || []).map(function (u) {
+    if (window.__hoi[u]) return window.__hoi[u];
+    window.__hoi[u] = new Promise(function (res) {
+      var css = /\.css(\?|$)/.test(u);
+      var el = document.createElement(css ? 'link' : 'script');
+      if (css) { el.rel = 'stylesheet'; el.href = u; } else { el.src = u; }
+      el.onload = function () { res(1); };
+      el.onerror = function () { res(0); };
+      document.head.appendChild(el);
+    });
+    return window.__hoi[u];
+  }));
+}
+
 var Helpers = (function () {
 
   function pad(n) { return String(n).padStart(2, '0'); }
@@ -349,6 +367,7 @@ async function nativeShare(blob, name, mime) {
 async function doExcelShare() {
   try {
     toast('بنجهّز ملف Excel...');
+    await hoiLoad(['xlsx.js']);
     var blob = await buildReportXlsx();
     var name = 'REPORT-' + pkgFolderName().replace(/\s+/g, '_') + '.xlsx';
     if (await nativeShare(blob, name, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')) {

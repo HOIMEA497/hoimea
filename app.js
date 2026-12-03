@@ -474,6 +474,16 @@ function quietRefresh() {
     if (state.screen === 'home' || state.screen === 'matrix' || (state.screen === 'start' && !typing)) render();
   }, function () { _mxQuiet = false; });
 }
+/* الشاشات اللي محتاجة ملفات تقيلة (خرايط/مواقع/تتبع): بنحمّلها أول ما تتفتح،
+   وبنعرض سطر انتظار بدل شاشة فاضية. الملفات precached، فبعد أول مرة بتبقى فورية. */
+function lazyScreen(name, files, title, get) {
+  var html = get();
+  if (html) return html;
+  hoiLoad(files).then(function () { if (state.screen === name) render(); });
+  return '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:12px">→ الرئيسية</button>' +
+    '<h1>' + title + '</h1><div class="card"><p>بنجهّز الشاشة...</p></div>';
+}
+
 function render() {
   if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !riskComplete()) { state.screen = 'risk'; toast('كمّل تقييم المخاطر الأول: كل البنود إجبارية'); }
   if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !f99Complete()) { state.screen = 'f99'; toast('كمّل خطة الطوارئ F99 الأول: إلزامية'); }
@@ -491,8 +501,8 @@ function render() {
   else if (state.screen === 'export') html = viewExport();
   else if (state.screen === 'report') html = viewReport();
   else if (state.screen === 'archive') html = viewArchive();
-  else if (state.screen === 'track') html = window.TRACK ? window.TRACK.html() : '';
-  else if (state.screen === 'sites') html = window.SITES ? window.SITES.html() : '';
+  else if (state.screen === 'track') html = lazyScreen('track', ['lib/leaflet.css', 'lib/leaflet.js', 'track.js'], 'HOI Track', function () { return window.TRACK ? window.TRACK.html() : ''; });
+  else if (state.screen === 'sites') html = lazyScreen('sites', ['lib/leaflet.css', 'lib/leaflet.js', 'sites.js'], 'Sites Location', function () { return window.SITES ? window.SITES.html() : ''; });
   if (state.storage === 'memory' && state.screen !== 'home') {
     html = '<div class="issue bad" style="margin:8px 0"><b>التخزين المؤقت بس</b>الصور هتضيع لو قفلت التطبيق. متقفلش التطبيق قبل ما تجهّز الباكدج.</div>' + html;
   }
@@ -1610,6 +1620,7 @@ async function doBuild() {
     prog('بنخلّص تجهيز الصور...', 0.02);
     await settlePending();
     await ensureExportAssets();
+    await hoiLoad(['xlsx.js', 'pdf.js']);
     var folder = pkgFolderName();
     var entries = [];
     var idxBlob = new Blob([buildIndexText()], { type: 'text/plain;charset=utf-8' });
@@ -1936,6 +1947,7 @@ async function doSendReport() {
     sendProg('بنخلّص تجهيز الصور...', 8);
     await ensureExportAssets();
     sendProg('بنجهّز ملف الإكسل...', 14);
+    await hoiLoad(['xlsx.js']);
     var blob = await buildReportXlsx();
     var nm = 'REPORT-' + pkgFolderName().replace(/\s+/g, '_') + '.xlsx';
     if (!state.code) throw { kind: 'http', status: 401 };
@@ -2129,6 +2141,11 @@ window.__appBack = function () {
 async function boot() {
   showLocalCopyNotice();
   window.addEventListener('online', function () { flushOutbox(false); });
+  /* الرئيسية تترسم على طول قبل أي قراءة من التخزين، عشان الفتح يبقى فوري
+     والصور والبيانات تتقرا في الخلفية وبعدها الشاشة تتحدّث */
+  bindEvents();
+  state.screen = 'home';
+  render();
   var ok = await openDB();
   if (ok) {
     state.storage = 'indexeddb';
@@ -2174,11 +2191,10 @@ async function boot() {
   /* صور اتقفل التطبيق وهي لسه بتتجهّز: نكمّلها بدل ما تفضل من غير ختم أو بصمة */
   state.shots.forEach(function (s) { if (!s.stamp || !s.sha) finishShot(s, s.blob); });
 
-  bindEvents();
-  state.screen = 'home';
   /* تقرير كان مستني الشبكة من مرة فاتت: بنعرضه وبنحاول تاني */
   var queued = await loadOutbox();
-  render();
+  /* لو المستخدم لسه على الرئيسية بنحدّثها بالصور والعدادات اللي اتقرت. لو راح لشاشة تانية منبقاش نلخبطه */
+  if (state.screen === 'home') render(); else renderTop();
   if (queued && queued.length && navigator.onLine !== false) setTimeout(function () { flushOutbox(false); }, 2500);
   quietRefresh();
 
@@ -2206,7 +2222,8 @@ window.__app = {
   state: state, STEPS: STEPS, buildZip: buildZip, buildIndexText: buildIndexText,
   render: render, addFiles: addFiles, pkgFolderName: pkgFolderName,
   buildReportHtml: buildReportHtml, buildReportText: buildReportText,
-  Helpers: Helpers, buildReportXlsx: buildReportXlsx, go: function (s) { state.screen = s; render(); },
+  Helpers: Helpers, buildReportXlsx: function () { return buildReportXlsx.apply(null, arguments); },
+  go: function (s) { state.screen = s; render(); },
   settlePending: settlePending, matrixRecords: function () { return mxData(); },
   matrixUrl: CONFIG.dataUrl, appVer: APP_VER,
   finishPackage: finishPackage, restorePackage: restorePackage,

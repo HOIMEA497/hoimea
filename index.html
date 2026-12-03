@@ -5,10 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b5fa5">
 <title>HOIMEA</title>
-<link rel="manifest" href="manifest.webmanifest?v=55">
+<link rel="manifest" href="manifest.webmanifest?v=56">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="lib/leaflet.css?v=55">
-<link rel="stylesheet" href="styles.css?v=55">
+<style>
+/* أساسيات الانترو والهيكل متضمنة هنا، عشان شاشة الفتح ترسم فورًا من غير ما تستنى styles.css */
+html,body{margin:0;padding:0;background:#f2f5f3}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+.intro{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:linear-gradient(180deg,#0e6eb9 0%,#063468 100%);color:#fff;font-family:Arial,Helvetica,sans-serif;
+  transition:opacity .35s ease;-webkit-tap-highlight-color:transparent}
+.intro.intro-out{opacity:0;pointer-events:none}
+.intro-card{background:#fff;border-radius:22px;padding:14px 26px;width:min(70%,300px);box-shadow:0 14px 34px rgba(0,20,50,.38);
+  opacity:0;animation:introLogo 1.1s cubic-bezier(.2,.7,.2,1) .1s forwards}
+.intro-card img{display:block;width:100%;height:auto}
+.intro-line{height:2px;width:0;background:#fff;margin:26px 0 16px;animation:introLine .5s ease .85s forwards}
+.intro-tag{font-weight:700;font-size:13px;letter-spacing:.2em;opacity:0;animation:introFade .6s ease 1s forwards}
+.intro-by{font-size:15px;color:#d6e8f8;margin-top:34px;letter-spacing:.04em;opacity:0;animation:introFade .6s ease 1.5s forwards}
+@keyframes introLogo{from{opacity:0;transform:scale(1.08)}to{opacity:1;transform:scale(1)}}
+@keyframes introLine{from{width:0}to{width:80px}}
+@keyframes introFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.intro *{animation-duration:.01s !important;animation-delay:0s !important}}
+</style>
+<!-- styles.css مش بتوقف الرسم: الانترو بيظهر فورًا وهي بتطبق وراه -->
+<link rel="preload" as="style" href="styles.css?v=56" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="styles.css?v=56"></noscript>
 </head>
 <body>
 <div id="intro" class="intro" dir="ltr" aria-hidden="true">
@@ -48,13 +68,9 @@
 
 <div id="overlay"></div>
 <div id="toast" class="toast" hidden></div>
-<script src="extras.js?v=55"></script>
-<script src="xlsx.js?v=55"></script>
-<script src="pdf.js?v=55"></script>
-<script src="risk.js?v=55"></script>
-<script src="lib/leaflet.js?v=55"></script>
-<script src="track.js?v=55"></script>
-<script src="sites.js?v=55"></script>
-<script src="app.js?v=55"></script>
+<!-- اللي فتح التطبيق محتاجه بس. الخرايط والمواقع والتتبع والإكسل والـPDF بيتحمّلوا أول ما تفتح شاشتهم -->
+<script src="extras.js?v=56"></script>
+<script src="risk.js?v=56"></script>
+<script src="app.js?v=56"></script>
 </body>
 </html>
