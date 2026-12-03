@@ -46,7 +46,7 @@
   <div class="sp"></div>
   <button class="hb hide" id="bPush">فعّل الإشعارات</button>
   <button class="hb hide" id="bAll">اقرأ الكل</button>
-  <button class="hb hide" id="bMgr">الأدمنة</button>
+  <button class="hb hide" id="bMgr">الحسابات</button>
   <button class="hb hide" id="bOut">خروج</button>
 </header>
 <main>
@@ -103,6 +103,8 @@
     $('login').classList.toggle('hide', loggedIn);
     $('app').classList.toggle('hide', !loggedIn);
     ['bPush', 'bAll', 'bMgr', 'bOut'].forEach(function (i) { $(i).classList.toggle('hide', !loggedIn); });
+    var canMgr = MYROLE === 'owner' || MYROLE === 'admin';
+    if ($('bMgr')) $('bMgr').classList.toggle('hide', !loggedIn || !canMgr);
     if (!loggedIn) { $('mgr').classList.add('hide'); $('who').textContent = 'للأدمن ومسؤول السلامة'; }
     else if (ME) { $('who').textContent = ME; }
   }

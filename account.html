@@ -120,6 +120,10 @@
     if (!iso) return '-';
     try { return new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch (e) { return String(iso).slice(0, 16); }
   }
+  function cairoShort(iso) {
+    if (!iso) return 'لسه مفيش';
+    try { return new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short' }).format(new Date(iso)); } catch (e) { return String(iso).slice(0, 10); }
+  }
   function api(op, opt) {
     opt = opt || {};
     return fetch(FN + '?au=' + op, {
@@ -159,7 +163,7 @@
         }
         return '<div class="urow">' +
           '<div class="utop"><b>' + esc(u.name) + '</b> <span class="pill bl">' + (ROLE_AR[u.role] || u.role) + '</span> ' + (u.active ? '<span class="pill gn">شغال</span>' : '<span class="pill rd">موقوف</span>') + '</div>' +
-          '<div class="umeta"><span dir="ltr">' + esc(u.username) + '</span> · ' + (u.devices || 0) + ' جهاز · آخر دخول ' + (u.last_login ? cairo(u.last_login) : 'لسه مفيش') + '</div>' +
+          '<div class="umeta"><span dir="ltr">' + esc(u.username) + '</span> · ' + (u.devices || 0) + ' جهاز · آخر دخول ' + cairoShort(u.last_login) + '</div>' +
           '<div class="uacts">' + acts + '</div></div>';
       }).join('');
       $('reqState').textContent = j.require_login ? 'مفتوح (الدخول إجباري)' : 'مقفول (النسخ القديمة شغالة بالكود)';
