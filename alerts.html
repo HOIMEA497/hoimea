@@ -55,7 +55,7 @@
     <label for="nm">الاسم</label><input id="nm" autocomplete="username" autocapitalize="off">
     <label for="cd">الكود الشخصي</label><input id="cd" type="password" autocomplete="current-password">
     <div class="err" id="lerr"></div>
-    <button class="btn" id="bLogin">دخول</button>
+    <div class="row"><button class="btn" id="bLogin">دخول</button><button class="btn sec" id="bMgr2" type="button">إدارة الأدمنة</button></div>
   </div>
 
   <div id="app" class="hide">
@@ -184,6 +184,7 @@
 
   /* ---- إدارة الأدمنة ---- */
   $('bMgr').onclick = function () { $('mgr').classList.toggle('hide'); };
+  $('bMgr2').onclick = function () { $('mgr').classList.toggle('hide'); };
   function loadUsers() {
     AK = $('ak').value; $('merr').textContent = '';
     api('users', { admin: true }).then(function (j) {
