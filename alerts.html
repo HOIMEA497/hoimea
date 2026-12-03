@@ -60,6 +60,7 @@
 
   <div id="app" class="hide">
     <div class="card" id="pushNote"></div>
+    <div class="card hide" id="feedNote" style="background:#fff6e0;color:#8a5a00;font-weight:700"></div>
     <div id="list"></div>
   </div>
 
@@ -116,9 +117,12 @@
   var DATA = [];
   function render(j) {
     DATA = j.alerts || [];
+    var fn = $('feedNote'), stale = !j.feed_last || (new Date(j.now) - new Date(j.feed_last)) > 20 * 60000;
+    fn.classList.toggle('hide', !stale);
+    if (stale) fn.textContent = j.feed_last ? 'التحديثات متوقفة مؤقتًا - آخر رصد للعربيات الساعة ' + cairo(j.feed_last) + '. لحد وقتها بس التنبيهات دي مضمونة، ومفيش تنبيهات جديدة هتظهر لحد ما التتبع يرجع.' : 'التحديثات متوقفة مؤقتًا - مفيش بيانات تتبع.';
     $('who').textContent = j.me + ' - جديد: ' + j.unread;
     document.title = (j.unread ? '(' + j.unread + ') ' : '') + 'HOIMEA - تنبيهات المواقع';
-    if (!DATA.length) { $('list').innerHTML = '<div class="card empty">مفيش تنبيهات لسه</div>'; return; }
+    if (!DATA.length) { $('list').innerHTML = '<div class="card empty">' + (stale ? 'مفيش تنبيهات مسجلة. التتبع واقف دلوقتي، فده مش معناه إن مفيش زيارات.' : 'مفيش تنبيهات لسه') + '</div>'; return; }
     $('list').innerHTML = DATA.map(function (a) {
       return '<div class="card al ' + (a.read ? '' : 'new') + (String(a.id) === HL ? ' hl' : '') + '" data-id="' + a.id + '">' +
         '<div style="flex:1"><div class="plate">' + esc(a.plate_label || '-') + '</div>' +
@@ -192,12 +196,14 @@
       $('ut').classList.remove('hide');
       $('ut').querySelector('tbody').innerHTML = j.users.map(function (u) {
         return '<tr><td>' + esc(u.name) + (u.active ? '' : ' <span class="pill rd">موقوف</span>') + '</td><td>' + u.devices + '</td><td>' + (u.last_login ? cairo(u.last_login) : '-') + '</td>' +
-          '<td><button class="btn ' + (u.active ? 'bad' : 'sec') + '" data-uid="' + u.id + '" data-on="' + (u.active ? 0 : 1) + '">' + (u.active ? 'إيقاف' : 'تفعيل') + '</button></td></tr>';
+          '<td><button class="btn ' + (u.active ? 'bad' : 'sec') + '" data-uid="' + u.id + '" data-on="' + (u.active ? 0 : 1) + '">' + (u.active ? 'إيقاف' : 'تفعيل') + '</button> ' + (u.active ? '<button class="btn sec" data-test="' + u.id + '">إشعار تجريبي</button>' : '') + '</td></tr>';
       }).join('');
     });
   }
   $('bLoad').onclick = loadUsers;
   $('ut').addEventListener('click', function (e) {
+    var t = e.target.closest('button[data-test]');
+    if (t) { api('testpush', { admin: true, body: { id: Number(t.getAttribute('data-test')) } }).then(function (j) { $('merr').textContent = j.ok ? ('إشعار تجريبي لجهاز ' + j.total + ' (وصل ' + j.sent + ') - ده لصاحب الحساب ده بس.') : 'فشل'; }); return; }
     var b = e.target.closest('button[data-uid]'); if (!b) return;
     api('userset', { admin: true, body: { id: Number(b.getAttribute('data-uid')), active: b.getAttribute('data-on') === '1' } }).then(loadUsers);
   });
