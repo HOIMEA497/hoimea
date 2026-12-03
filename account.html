@@ -46,6 +46,10 @@
   .umeta{font-size:12.5px;color:var(--muted);margin:3px 0 8px;direction:rtl}
   .uacts{display:flex;gap:6px;flex-wrap:wrap}
   .uacts .btn.sm{min-width:78px}
+  .uacts select{width:auto;min-width:150px;padding:8px 10px;font-size:14px;border-radius:9px}
+  .upw{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .upw input{flex:1;min-width:150px;padding:9px 11px;font-size:15px}
+  .rolebar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px}
 </style>
 </head>
 <body data-fn="https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task">
@@ -101,10 +105,9 @@
 
     <div class="card hide" id="tab-set">
       <b>إعدادات التطبيق</b>
-      <div class="note">إجباري تسجيل الدخول: لو مقفول، النسخ القديمة من التطبيق (اللي على التليفونات) تقدر تشتغل بكود مسؤول السلامة بس. لو مفتوح، مفيش شغل من غير حساب.</div>
-      <div class="row" style="margin-top:12px"><button class="btn" id="bReq">تحميل الحالة</button><span id="reqState" style="font-weight:800"></span></div>
-      <div class="err" id="serr"></div>
-      <div class="note">الإعداد ده للمالك بس.</div>
+      <div class="note">تسجيل الدخول بقى إجباري على كل الأقسام: مفيش كود جوه أي قسم، والوصول بيتم بالحساب والدور بس. مفيش مفتاح يفتح أو يقفل الدخول.</div>
+      <div class="note" style="margin-top:10px">الأكواد القديمة اللي كانت جوه Matrix وPPE والتقارير والباكدجات اتشالت من التطبيق ومن السيرفر خالص.</div>
+      <div class="note" style="margin-top:10px">لو حساب قديم كان بيدخل بكوده، الكود نفسه بقى كلمة السر بتاعته، ويتغيّر من تبويب المستخدمين.</div>
     </div>
   </div>
 </main>
@@ -153,20 +156,24 @@
       $('ulist').innerHTML = (j.users || []).map(function (u) {
         var mine = u.role === 'owner';
         var canEdit = !mine && (isOwner || u.role !== 'admin');
-        var acts = '';
+        var acts = '', extra = '';
         if (canEdit) {
           acts += '<button class="btn ' + (u.active ? 'bad' : 'sec') + ' sm" data-uid="' + u.id + '" data-on="' + (u.active ? 0 : 1) + '">' + (u.active ? 'إيقاف' : 'تفعيل') + '</button>';
-          acts += '<button class="btn sec sm" data-pw="' + u.id + '">كلمة السر</button>';
-          if (isOwner) acts += '<button class="btn sec sm" data-role="' + u.id + '" data-cur="' + u.role + '">تغيير الدور</button>';
+          acts += '<button class="btn sec sm" data-pwtoggle="' + u.id + '">كلمة السر</button>';
+          extra += '<div class="upw hide" id="pw-' + u.id + '"><input id="pwi-' + u.id + '" type="password" autocomplete="new-password" dir="ltr" placeholder="كلمة السر الجديدة (6 أحرف على الأقل)"><button class="btn sm" data-pwsave="' + u.id + '">حفظ</button></div>';
+          if (isOwner) {
+            extra += '<div class="rolebar"><select data-rolesel="' + u.id + '">' + ROLES.map(function (r) {
+              return '<option value="' + r + '"' + (r === u.role ? ' selected' : '') + '>' + (ROLE_AR[r] || r) + '</option>';
+            }).join('') + '</select><button class="btn sec sm" data-rolesave="' + u.id + '">حفظ الدور</button></div>';
+          }
         } else {
           acts = '<span class="pill rd">حساب محمي - مينفعش يتعدل</span>';
         }
         return '<div class="urow">' +
           '<div class="utop"><b>' + esc(u.name) + '</b> <span class="pill bl">' + (ROLE_AR[u.role] || u.role) + '</span> ' + (u.active ? '<span class="pill gn">شغال</span>' : '<span class="pill rd">موقوف</span>') + '</div>' +
           '<div class="umeta"><span dir="ltr">' + esc(u.username) + '</span> · ' + (u.devices || 0) + ' جهاز · آخر دخول ' + cairoShort(u.last_login) + '</div>' +
-          '<div class="uacts">' + acts + '</div></div>';
+          '<div class="uacts">' + acts + '</div>' + extra + '</div>';
       }).join('');
-      $('reqState').textContent = j.require_login ? 'مفتوح (الدخول إجباري)' : 'مقفول (النسخ القديمة شغالة بالكود)';
     });
   }
 
@@ -180,25 +187,35 @@
       });
       return;
     }
-    if (b.hasAttribute('data-pw')) {
-      var p = prompt('كلمة السر الجديدة (6 أحرف على الأقل):');
-      if (!p) return;
-      api('userset', { body: { id: Number(b.getAttribute('data-pw')), password: p } }).then(function (j) {
-        $('uerr').textContent = j.ok ? 'اتغيرت كلمة السر.' : (j.error || 'فشل التغيير.');
-        if (j.ok) loadUsers();
+    if (b.hasAttribute('data-pwtoggle')) {
+      var box = $('pw-' + b.getAttribute('data-pwtoggle'));
+      if (box) { box.classList.toggle('hide'); if (!box.classList.contains('hide')) { var i2 = box.querySelector('input'); if (i2) i2.focus(); } }
+      return;
+    }
+    if (b.hasAttribute('data-pwsave')) {
+      var id = b.getAttribute('data-pwsave'), inp = $('pwi-' + id);
+      var pw = inp ? inp.value : '';
+      if (pw.length < 6) { $('uerr').textContent = 'كلمة السر 6 أحرف على الأقل.'; return; }
+      b.disabled = true;
+      api('userset', { body: { id: Number(id), password: pw } }).then(function (j) {
+        b.disabled = false;
+        if (!j.ok) { $('uerr').textContent = j.error === 'forbidden' ? 'مش مسموح تعدّل الحساب ده.' : (j.error || 'فشل تغيير كلمة السر.'); return; }
+        if (inp) inp.value = '';
+        $('uerr').textContent = 'اتغيرت كلمة السر.';
+        loadUsers();
       });
       return;
     }
-    if (b.hasAttribute('data-role')) {
-      var cur = b.getAttribute('data-cur');
-      var list = ROLES.concat(isOwner ? ['admin'] : []);
-      var pick = prompt('الدور الجديد: ' + list.map(function (r) { return r + ' = ' + ROLE_AR[r]; }).join(' / '), cur);
-      if (!pick) return;
-      pick = pick.trim();
-      if (list.indexOf(pick) < 0) { $('uerr').textContent = 'دور غير معروف.'; return; }
-      api('userset', { body: { id: Number(b.getAttribute('data-role')), role: pick } }).then(function (j) {
-        $('uerr').textContent = j.ok ? 'اتغير الدور.' : (j.error === 'forbidden' ? 'مش مسموح تغيّر الدور.' : 'فشل التغيير.');
-        if (j.ok) loadUsers();
+    if (b.hasAttribute('data-rolesave')) {
+      var rid = b.getAttribute('data-rolesave'), sel = document.querySelector('select[data-rolesel="' + rid + '"]');
+      if (!sel) return;
+      var role = sel.value;
+      b.disabled = true;
+      api('userset', { body: { id: Number(rid), role: role } }).then(function (j) {
+        b.disabled = false;
+        if (!j.ok) { $('uerr').textContent = j.error === 'forbidden' ? 'مش مسموح تغيّر الدور.' : (j.error || 'فشل تغيير الدور.'); return; }
+        $('uerr').textContent = 'اتغير الدور لـ ' + (ROLE_AR[role] || role) + '.';
+        loadUsers();
       });
     }
   });
@@ -246,16 +263,6 @@
   Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
     b.onclick = function () { tab(b.getAttribute('data-tab')); };
   });
-
-  $('bReq').onclick = function () {
-    if (!isOwner) { $('serr').textContent = 'الإعداد ده للمالك بس.'; return; }
-    var next = $('reqState').textContent.indexOf('مفتوح') === 0 ? false : true;
-    api('setting', { body: { require_login: next } }).then(function (j) {
-      if (!j.ok) { $('serr').textContent = (j.error === 'forbidden') ? 'الإعداد ده للمالك بس.' : 'فشل الحفظ.'; return; }
-      $('serr').textContent = '';
-      $('reqState').textContent = j.require_login ? 'مفتوح (الدخول إجباري)' : 'مقفول (النسخ القديمة شغالة بالكود)';
-    });
-  };
 
   api('me').then(function (j) {
     if (!j.ok) { out(); return; }

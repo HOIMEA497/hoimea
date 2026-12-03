@@ -59,7 +59,7 @@ function showLocalCopyNotice() {
   if (!/[?&]local=1/.test(location.search)) return;
   var d = document.createElement('div');
   d.className = 'local-copy';
-  d.textContent = 'نسخة محلية مؤقتة: النت مش شغال، والكود والبيانات والباكدجات مش هتتحفظ هنا. وصّل النت واقفل التطبيق وافتحه تاني قبل ما تبدأ.';
+  d.textContent = 'نسخة محلية مؤقتة: النت مش شغال، والبيانات والباكدجات مش هتتحفظ هنا. وصّل النت واقفل التطبيق وافتحه تاني قبل ما تبدأ.';
   document.body.appendChild(d);
 }
 
@@ -188,14 +188,13 @@ var state = {
   sendMsg: '',
   sendPct: 0,
   code: '',
-  codeErr: false,
   needUpdate: false,   // السيرفر رفض طريقة المصادقة القديمة: النسخة قديمة
   risk: null,
   matrix: { q:'', grp:'all', contr:'', nid:false },
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
 var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
-var APP_VER = '38';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
+var APP_VER = '39';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
 
 /* الباكدج الشغال والباكدجات المقفولة.
    الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
@@ -464,7 +463,7 @@ function mxNeedsSync() {
   return !d.records.some(function (r) { return r.group === 'Drivers' || r.group === 'Cars'; });
 }
 function quietRefresh() {
-  if (_mxQuiet || !CONFIG.dataUrl || (!state.code && !HOIAUTH()) || navigator.onLine === false) return;
+  if (_mxQuiet || !CONFIG.dataUrl || !HOIAUTH() || navigator.onLine === false) return;
   _mxQuiet = true;
   refreshData('matrix').then(function (ok) {
     _mxQuiet = false;
@@ -1053,7 +1052,6 @@ function bindEvents() {
       startCapture(rsid);
     }
     else if (act === 'print-share') { doPrintShare(); }
-    else if (act === 'code-set') { setOfficerCode(document.getElementById('codein')); }
     else if (act === 'team-add') {
       var sel = document.getElementById('f_team_add');
       var nm = sel ? sel.value : '';
@@ -1084,7 +1082,6 @@ function bindEvents() {
     else if (act === 'mx-contr') { var cv = t.getAttribute('data-val'); state.matrix.contr = state.matrix.contr === cv ? '' : cv; render(); }
     else if (act === 'mx-filter') { state.matrix.grp = t.getAttribute('data-val'); render(); }
     else if (act === 'mx-nid') { state.matrix.nid = !state.matrix.nid; render(); }
-    else if (act === 'mx-lock') { state.code = ''; state.matrix.q = ''; state.ppe.q = ''; persistCode(); render(); }
     else if (act === 'ppe-filter') {
       var pv = t.getAttribute('data-val');
       if (pv === 'bad' || pv === 'soon') { state.ppe.exp = (state.ppe.exp === pv ? 'all' : pv); }
@@ -1878,7 +1875,6 @@ function obNetish(e) {
 }
 function obWhy(e) {
   if (e && e.kind === 'http') return 'السيرفر رد بكود ' + e.status;
-  if (e && e.kind === 'badcode') return 'كود مسؤول السلامة فيه رموز مش مسموحة';
   if (e && e.kind) return String(e.kind);
   return 'خطأ غير معروف';
 }
@@ -1906,7 +1902,7 @@ async function flushOutbox(manual, onlyId) {
       fd.append('officer', it.officer || '');
       fd.append('date', it.date || todayISO());
       if (it.summary) fd.append('summary', it.summary);
-      var res = await postReport(CONFIG.uploadUrl + '?report=1', fd, { 'x-upload-token': it.code || state.code, 'x-app-ver': APP_VER, 'x-send-id': it.id });
+      var res = await postReport(CONFIG.uploadUrl + '?report=1', fd, { 'x-app-ver': APP_VER, 'x-send-id': it.id });
       if (res.status < 200 || res.status >= 300) throw { kind: 'http', status: res.status };
       var same = pkgSig() === it.sig;
       await outboxDel(it.id);
@@ -1950,8 +1946,7 @@ async function doSendReport() {
     await hoiLoad(['xlsx.js']);
     var blob = await buildReportXlsx();
     var nm = 'REPORT-' + pkgFolderName().replace(/\s+/g, '_') + '.xlsx';
-    if (!state.code && !HOIAUTH()) throw { kind: 'http', status: 401 };
-    if (state.code && /[^\x00-\xFF]/.test(String(state.code))) throw { kind: 'badcode' };
+    if (!HOIAUTH()) throw { kind: 'http', status: 401 };
     var siteField = ((state.meta.siteName || '') + ' ' + (state.meta.section || '')).trim();
     var summaryJson = JSON.stringify(sendSummary());
     sendProg('بنتأكد من النت...', 18);
@@ -1969,7 +1964,7 @@ async function doSendReport() {
       fd2.append('summary', summaryJson);
       sendProg(attempt > 1 ? 'الرفع وقف، بنحاول تاني على اتصال جديد...' : 'بنرفع الملف...', 20);
       try {
-        res = await postReport(CONFIG.uploadUrl + '?report=1', fd2, { 'x-upload-token': state.code || '', 'x-app-ver': APP_VER, 'x-send-id': sendId });
+        res = await postReport(CONFIG.uploadUrl + '?report=1', fd2, { 'x-app-ver': APP_VER, 'x-send-id': sendId });
         break;
       } catch (e2) {
         if (attempt >= tries || !e2 || e2.kind === 'http') throw e2;
@@ -1991,7 +1986,7 @@ async function doSendReport() {
       /* الشبكة قطعت: التقرير بيتحفظ على التليفون وهيبعت لوحده أول ما ترجع */
       var q = await outboxAdd({
         id: sendId, name: nm, blob: blob, site: siteField, officer: state.meta.officer || '',
-        date: state.meta.date || todayISO(), summary: summaryJson, code: state.code,
+        date: state.meta.date || todayISO(), summary: summaryJson,
         sig: pkgSig(), at: Date.now(), tries: 0
       });
       if (!q.ok) {
@@ -2012,9 +2007,7 @@ async function doSendReport() {
     else if (e && e.kind) why = String(e.kind);
     try { console.error('send failed', e); window.__lastSendErr = why; } catch (x) {}
     if (e && e.status === 401) {
-      state.sendErr = state.code ? 'الكود مش مظبوط. اتأكد منه وجرّب تاني.' : 'الكود مش محفوظ على الجهاز ده. ادخل كود مسؤول السلامة الأول (من شاشة بيانات الموقع) وبعدين ابعت.';
-    } else if (e && e.kind === 'badcode') {
-      state.sendErr = 'الكود فيه حروف عربي أو رموز مش مسموحة. امسحه واكتبه بالإنجليزي والأرقام بس (غيّر لغة الكيبورد).';
+      state.sendErr = 'الجلسة انتهت أو مش مسجّل دخول. اعمل دخول تاني من زر الحساب.';
     } else if (e && e.kind === 'http' && e.status === 413) {
       state.sendErr = 'التقرير كبير على السيرفر (413). قلل عدد الصور أو ابعت من التليفون. (' + why + ')';
     } else if (e && e.kind === 'http') {
@@ -2039,7 +2032,7 @@ async function doUpload() {
     fd.append('date', state.meta.date || todayISO());
     var res = await fetch(CONFIG.uploadUrl, {
       method: 'POST',
-      headers: { 'x-upload-token': state.code || '', 'x-app-ver': APP_VER },
+      headers: { 'x-app-ver': APP_VER },
       body: fd
     });
     if (res.status === 401) await noteAuthRefused(res);
@@ -2053,43 +2046,6 @@ async function doUpload() {
 }
 
 
-async function setOfficerCode(el) {
-  var got = el ? el.value.trim() : '';
-  state.codeErr = false;
-  if (!got) return;
-  if (!CONFIG.dataUrl) {
-    if (got === CONFIG.seedCode) {
-      state.code = got;
-      await persistCode();
-      state.needUpdate = false;
-      state.screen = state.screen;
-      render();
-    } else {
-      state.codeErr = true;
-      render();
-    }
-    return;
-  }
-  var kind = state.screen === 'ppe' ? 'ppe' : 'matrix';
-  state.code = got;
-  var ok = await refreshData(kind);
-  if (!ok) {
-    // maybe the code is fine but the phone is offline: use the cache if we have it
-    if (DATA[kind] && DATA[kind].records && DATA[kind].records.length) {
-      await persistCode();
-      toast('مفيش نت - بنعرض البيانات المحفوظة');
-      render();
-      return;
-    }
-    state.code = '';
-    state.codeErr = true;
-    render();
-    return;
-  }
-  await persistCode();
-  render();
-  refreshData(kind === 'matrix' ? 'ppe' : 'matrix').then(function () { render(); });
-}
 
 
 /* ---- capture: native camera in the APK, file input in the browser ---- */
@@ -2151,7 +2107,6 @@ async function boot() {
     state.storage = 'indexeddb';
     await loadCachedData();
     var ck = await idbGet('kv', 'code');
-    if (ck && ck.code) state.code = ck.code;
     var kv = await idbGet('kv', 'state');
     if (kv) {
       if (kv.meta) state.meta = Object.assign(state.meta, kv.meta);
@@ -2197,6 +2152,9 @@ async function boot() {
   if (state.screen === 'home') render(); else renderTop();
   if (queued && queued.length && navigator.onLine !== false) setTimeout(function () { flushOutbox(false); }, 2500);
   quietRefresh();
+  if (HOIAUTH() && CONFIG.dataUrl && navigator.onLine !== false) {
+    refreshData('ppe').then(function () { if (state.screen === 'ppe' || state.screen === 'matrix') render(); });
+  }
 
   if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !window.Hoimea) {
     navigator.serviceWorker.register('sw.js').catch(function () {});
@@ -2304,17 +2262,12 @@ async function loadCachedData() {
   var kv = await idbGet('kv', 'datasets');
   if (kv) { DATA.matrix = kv.matrix || null; DATA.ppe = kv.ppe || null; }
 }
-async function persistCode() {
-  if (!db) return;
-  await idbPut('kv', { code: state.code || '' }, 'code');
-}
 /* السيرفر بقى بيرفض الكود في الرابط: معناها النسخة اللي على التليفون قديمة */
 async function noteAuthRefused(res) {
   try {
     var j = await res.json();
     if (j && j.error === 'auth moved to header') {
       state.needUpdate = true;
-      state.codeErr = false;
       render();
       return true;
     }
@@ -2322,11 +2275,9 @@ async function noteAuthRefused(res) {
   return false;
 }
 async function refreshData(kind) {
-  if (!CONFIG.dataUrl || (!state.code && !HOIAUTH())) return false;
+  if (!CONFIG.dataUrl || !HOIAUTH()) return false;
   try {
-    var hdr = { 'x-app-ver': APP_VER };
-    if (state.code) hdr['x-officer-code'] = state.code;
-    var res = await fetch(CONFIG.dataUrl + '?data=' + kind, { cache: 'no-store', headers: hdr });
+    var res = await fetch(CONFIG.dataUrl + '?data=' + kind, { cache: 'no-store', headers: { 'x-app-ver': APP_VER } });
     if (res.status === 401 && await noteAuthRefused(res)) return false;
     if (!res.ok) return false;
     var j = await res.json();
@@ -2413,31 +2364,10 @@ function renderMatrixList() {
   if (el) el.innerHTML = mxListHtml();
 }
 
-function viewCodeGate(kind, back) {
-  var title = kind === 'matrix' ? 'HOI Matrix' : 'HOI PPE';
-  var desc = kind === 'matrix'
-    ? 'بيانات الفرق: الاسم، الكود، الرقم القومي، الموبايل، والكورسات وتواريخ انتهائها.'
-    : 'بيانات العدة والمعدات: السيريال، الماركة، وتواريخ المعايرة وانتهائها.';
-  return back +
-    '<h1>' + title + '</h1>' +
-    '<div class="card">' +
-      '<p>' + desc + '</p>' +
-      '<div class="field"><label for="codein">كود مسؤول السلامة</label>' +
-        '<input id="codein" type="password" inputmode="text" autocomplete="off" placeholder="الكود">' +
-      '</div>' +
-      (state.needUpdate
-        ? '<div class="issue bad"><b>حدّث التطبيق</b>النسخة اللي على التليفون قديمة ومش هتقدر تجيب البيانات. اقفل التطبيق وافتحه والنت شغال، أو نزّل النسخة الجديدة من الرابط اللي وصلك.</div>'
-        : (state.codeErr ? '<div class="issue bad"><b>الكود غلط</b>جرّب تاني.</div>' : '')) +
-      '<button type="button" class="btn" data-act="code-set" data-kind="' + kind + '">فتح</button>' +
-      '<p class="sub" style="margin-top:10px">' + (CONFIG.dataUrl
-        ? 'الكود عند مسؤول السلامة. أول مرة محتاج نت عشان ينزّل البيانات، وبعد كده بتتخزن على التليفون وتشتغل أوفلاين.'
-        : 'الكود عند مسؤول السلامة. البيانات متخزنة على التليفون.') + '</p>' +
-    '</div>';
-}
 
 function viewMatrix() {
   var back = '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:12px">→ الرئيسية</button>';
-  if (!state.code && !HOIAUTH()) return viewCodeGate('matrix', back);
+
   if (!mxData().length) {
     return back + '<h1>HOI Matrix</h1><div class="card"><p>البيانات لسه مجابتش.</p>' +
       '<button type="button" class="btn" data-act="data-refresh" data-kind="matrix">نزّل البيانات</button>' +
@@ -2458,7 +2388,7 @@ function viewMatrix() {
     }).join('') + '</div>' +
     '<div class="mx-tools">' +
       '<button type="button" class="btn ghost" data-act="mx-nid" style="min-height:40px;font-size:14px">' + (state.matrix.nid ? 'إخفاء الأرقام القومية' : 'إظهار الأرقام القومية') + '</button>' +
-      '<button type="button" class="btn ghost" data-act="mx-lock" style="min-height:40px;font-size:14px">قفل</button>' +
+
     '</div>' +
     '<div id="mxlist">' + mxListHtml() + '</div>' +
     (CONFIG.dataUrl ? '<div class="btn-row"><button type="button" class="btn ghost" data-act="data-refresh" data-kind="matrix">تحديث البيانات من السيرفر</button></div>' : '') +
@@ -2527,7 +2457,6 @@ function renderPPEList() {
   if (el) el.innerHTML = ppeListHtml();
 }
 function viewPPE() {
-  if (!state.code && !HOIAUTH()) return viewCodeGate('ppe', '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:12px">→ الرئيسية</button>');
   if (!ppeData().length) {
     return '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:12px">→ الرئيسية</button>' +
       '<h1>HOI PPE</h1><div class="card"><p>بيانات العدة لسه مجابتش.</p>' +
