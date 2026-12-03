@@ -126,7 +126,8 @@
       return '<div class="card al ' + (a.read ? '' : 'new') + (String(a.id) === HL ? ' hl' : '') + '" data-id="' + a.id + '">' +
         '<div style="flex:1"><div class="plate">' + esc(a.plate_label || '-') + '</div>' +
         '<div><span class="site">' + esc(a.site_code || '-') + '</span>' + (a.site_name ? ' - ' + esc(a.site_name) : '') + (a.region ? ' <span class="meta">(' + esc(a.region) + (a.subregion ? ' / ' + esc(a.subregion) : '') + ')</span>' : '') + '</div>' +
-        '<div class="meta">وصلت: ' + cairo(a.arrived_at) + ' &nbsp;|&nbsp; مدة المكوث: ' + dwell(a.dwell_minutes) + '</div></div>' +
+        '<div class="meta">وصلت: ' + cairo(a.arrived_at) + ' &nbsp;|&nbsp; مدة المكوث الفعلية: <b>' + dwell(a.dwell_minutes) + '</b></div>' +
+        '<div class="meta">الحد الأدنى 10 دقايق</div></div>' +
         '<span class="pill ' + (a.read ? 'rd' : 'new') + '">' + (a.read ? 'مقروء' : 'جديد') + '</span></div>';
     }).join('');
     if (HL) { var el = document.querySelector('[data-id="' + HL + '"]'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' }); HL = ''; }
