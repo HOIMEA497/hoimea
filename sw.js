@@ -1,9 +1,10 @@
-var CACHE = 'hoi-safety-v57';
+var CACHE = 'hoi-safety-v58';
 var ASSETS = [
   './',
   './index.html',
   './admin.html',
   './dashboard.html',
+  './alerts.html',
   './styles.css',
   './track.js',
   './sites.js',
@@ -48,7 +49,7 @@ self.addEventListener('fetch', function (e) {
 
   // the admin page is network first, so a republished admin.html shows up
   // immediately even on a phone that has an old copy cached
-  if (/\/(admin|dashboard)\.html$/.test(url.pathname)) {
+  if (/\/(admin|dashboard|alerts)\.html$/.test(url.pathname)) {
     e.respondWith(
       fetch(e.request).then(function (resp) {
         var copy = resp.clone();
@@ -69,4 +70,29 @@ self.addEventListener('fetch', function (e) {
       }).catch(function () { return caches.match('./index.html'); });
     })
   );
+});
+
+/* تنبيهات الأدمن: push بيوصل والتطبيق مقفول */
+self.addEventListener('push', function (e) {
+  var d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (er) { d = { title: 'تنبيه موقع', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(
+    self.registration.showNotification(d.title || 'تنبيه موقع', {
+      body: d.body || '', tag: d.tag || 'alert', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png',
+      data: { url: d.url || 'alerts.html' }, dir: 'rtl', lang: 'ar', renotify: true,
+      actions: [{ action: 'open', title: 'فتح التنبيهات' }]
+    }).then(function () {
+      return self.clients.matchAll({ type: 'window' }).then(function (cs) { cs.forEach(function (c) { c.postMessage({ type: 'alert' }); }); });
+    })
+  );
+});
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  var u = new URL((e.notification.data && e.notification.data.url) || 'alerts.html', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (cs) {
+    for (var i = 0; i < cs.length; i++) {
+      if (cs[i].url.indexOf('alerts.html') >= 0 && 'focus' in cs[i]) { cs[i].postMessage({ type: 'alert' }); return cs[i].navigate(u).then(function (c) { return c && c.focus(); }).catch(function () { return cs[i].focus(); }); }
+    }
+    return self.clients.openWindow(u);
+  }));
 });

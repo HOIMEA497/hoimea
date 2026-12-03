@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b5fa5">
+<title>HOIMEA - تنبيهات المواقع</title>
+<style>
+  :root{--blue:#0b5fa5;--ink:#12233a;--muted:#5a6b80;--line:#e2e9f1;--bg:#eef3f8;--ok:#177245;--err:#a3271d;--warn:#8a5a00}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;font-size:15px;line-height:1.55}
+  header{background:var(--blue);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  header img{width:38px;height:38px;border-radius:9px;background:#fff;padding:3px;object-fit:contain}
+  header b{font-size:18px}
+  header .sub{display:block;font-size:12px;opacity:.9}
+  .sp{flex:1}
+  .hb{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);color:#fff;padding:8px 13px;border-radius:10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+  main{max-width:900px;margin:0 auto;padding:14px 14px 40px}
+  .card{background:#fff;border-radius:14px;box-shadow:0 1px 3px rgba(16,38,64,.10);padding:14px 16px;margin-bottom:12px}
+  label{display:block;font-weight:700;font-size:13px;margin:10px 0 4px}
+  input{width:100%;padding:11px 12px;border:1px solid #cdd8e4;border-radius:10px;font:inherit;font-size:16px}
+  .btn{background:var(--blue);color:#fff;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:800;cursor:pointer}
+  .btn.sec{background:#eaf2fa;color:var(--blue)}
+  .btn.bad{background:#fdeceb;color:var(--err)}
+  .err{color:var(--err);font-weight:700;margin-top:8px;min-height:20px}
+  .al{display:flex;gap:12px;align-items:flex-start;cursor:pointer;border-inline-start:5px solid #cfd9e4}
+  .al.new{border-inline-start-color:var(--blue);background:#f3f9ff}
+  .al.hl{outline:2px solid #e8a400}
+  .plate{font-size:19px;font-weight:800}
+  .site{font-weight:800;color:var(--blue)}
+  .meta{color:var(--muted);font-size:13.5px;margin-top:3px}
+  .pill{display:inline-block;padding:2px 10px;border-radius:20px;font-size:12px;font-weight:800;white-space:nowrap}
+  .pill.new{background:var(--blue);color:#fff}.pill.rd{background:#eef2f6;color:var(--muted)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .empty{padding:26px;text-align:center;color:var(--muted)}
+  .hide{display:none}
+  table{width:100%;border-collapse:collapse}
+  td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;font-size:14px}
+  .note{font-size:13px;color:var(--muted);margin-top:6px}
+</style>
+</head>
+<body data-fn="https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task">
+<header>
+  <img src="icons/logo.png" alt="HOI MEA">
+  <div><b>تنبيهات المواقع</b><span class="sub" id="who">للأدمن فقط</span></div>
+  <div class="sp"></div>
+  <button class="hb hide" id="bPush">فعّل الإشعارات</button>
+  <button class="hb hide" id="bAll">اقرأ الكل</button>
+  <button class="hb hide" id="bMgr">الأدمنة</button>
+  <button class="hb hide" id="bOut">خروج</button>
+</header>
+<main>
+  <div class="card" id="login">
+    <b>تسجيل دخول الأدمن</b>
+    <label for="nm">الاسم</label><input id="nm" autocomplete="username" autocapitalize="off">
+    <label for="cd">الكود الشخصي</label><input id="cd" type="password" autocomplete="current-password">
+    <div class="err" id="lerr"></div>
+    <button class="btn" id="bLogin">دخول</button>
+  </div>
+
+  <div id="app" class="hide">
+    <div class="card" id="pushNote"></div>
+    <div id="list"></div>
+  </div>
+
+  <div class="card hide" id="mgr">
+    <b>إدارة الأدمنة</b>
+    <div class="note">بكود الإدارة. الكود بيفضل في الصفحة دي بس ومش بيتحفظ على الجهاز.</div>
+    <label for="ak">كود الإدارة</label><input id="ak" type="password" autocomplete="off">
+    <div class="row" style="margin-top:10px"><button class="btn" id="bLoad">عرض الأدمنة</button></div>
+    <div class="err" id="merr"></div>
+    <table id="ut" class="hide"><thead><tr><th>الاسم</th><th>الأجهزة</th><th>آخر دخول</th><th></th></tr></thead><tbody></tbody></table>
+    <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+    <b>إضافة أدمن أو تغيير كوده</b>
+    <label for="un">الاسم</label><input id="un" autocomplete="off">
+    <label for="uc">الكود الشخصي (6 أحرف على الأقل)</label><input id="uc" type="password" autocomplete="new-password">
+    <div class="row" style="margin-top:10px"><button class="btn" id="bAdd">حفظ</button></div>
+  </div>
+</main>
+<script>
+(function () {
+  var FN = document.body.getAttribute('data-fn');
+  var TK = ''; try { TK = localStorage.getItem('hoimea.admintoken') || ''; } catch (e) {}
+  var ME = ''; try { ME = localStorage.getItem('hoimea.adminname') || ''; } catch (e) {}
+  var HL = (location.search.match(/[?&]a=(\d+)/) || [])[1] || '';
+  var $ = function (i) { return document.getElementById(i); };
+  var timer = null, AK = '';
+
+  function api(op, opt) {
+    opt = opt || {};
+    var h = { 'content-type': 'application/json' };
+    if (opt.admin) h['x-admin-key'] = AK; else if (TK) h['x-admin-token'] = TK;
+    return fetch(FN + '?au=' + op + (opt.q || ''), { method: opt.body ? 'POST' : 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined })
+      .then(function (r) { return r.json().catch(function () { return { ok: false }; }).then(function (j) { j._st = r.status; return j; }); });
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function cairo(iso) {
+    if (!iso) return '-';
+    try { return new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch (e) { return iso; }
+  }
+  function dwell(m) {
+    if (m == null) return '-';
+    return m >= 60 ? Math.floor(m / 60) + ' س ' + (m % 60) + ' د' : m + ' دقيقة';
+  }
+  function show(loggedIn) {
+    $('login').classList.toggle('hide', loggedIn);
+    $('app').classList.toggle('hide', !loggedIn);
+    ['bPush', 'bAll', 'bMgr', 'bOut'].forEach(function (i) { $(i).classList.toggle('hide', !loggedIn); });
+    if (!loggedIn) { $('mgr').classList.add('hide'); $('who').textContent = 'للأدمن فقط'; }
+  }
+  function logout() {
+    try { localStorage.removeItem('hoimea.admintoken'); } catch (e) {}
+    TK = ''; clearInterval(timer); show(false);
+  }
+
+  var DATA = [];
+  function render(j) {
+    DATA = j.alerts || [];
+    $('who').textContent = j.me + ' - جديد: ' + j.unread;
+    document.title = (j.unread ? '(' + j.unread + ') ' : '') + 'HOIMEA - تنبيهات المواقع';
+    if (!DATA.length) { $('list').innerHTML = '<div class="card empty">مفيش تنبيهات لسه</div>'; return; }
+    $('list').innerHTML = DATA.map(function (a) {
+      return '<div class="card al ' + (a.read ? '' : 'new') + (String(a.id) === HL ? ' hl' : '') + '" data-id="' + a.id + '">' +
+        '<div style="flex:1"><div class="plate">' + esc(a.plate_label || '-') + '</div>' +
+        '<div><span class="site">' + esc(a.site_code || '-') + '</span>' + (a.site_name ? ' - ' + esc(a.site_name) : '') + (a.region ? ' <span class="meta">(' + esc(a.region) + (a.subregion ? ' / ' + esc(a.subregion) : '') + ')</span>' : '') + '</div>' +
+        '<div class="meta">وصلت: ' + cairo(a.arrived_at) + ' &nbsp;|&nbsp; مدة المكوث: ' + dwell(a.dwell_minutes) + '</div></div>' +
+        '<span class="pill ' + (a.read ? 'rd' : 'new') + '">' + (a.read ? 'مقروء' : 'جديد') + '</span></div>';
+    }).join('');
+    if (HL) { var el = document.querySelector('[data-id="' + HL + '"]'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' }); HL = ''; }
+  }
+  function load() {
+    return api('alerts', { q: '&limit=150' }).then(function (j) {
+      if (j._st === 401) { logout(); return; }
+      if (j.ok) render(j);
+    }).catch(function () {});
+  }
+  function start() {
+    show(true); load(); clearInterval(timer); timer = setInterval(load, 30000); pushState();
+  }
+
+  $('list').addEventListener('click', function (e) {
+    var c = e.target.closest('.al'); if (!c || !c.classList.contains('new')) return;
+    var id = Number(c.getAttribute('data-id'));
+    api('read', { body: { ids: [id] } }).then(load);
+  });
+  $('bAll').onclick = function () { api('read', { body: { all: true } }).then(load); };
+  $('bOut').onclick = function () { unsubPush().then(logout); };
+  $('bLogin').onclick = function () {
+    $('lerr').textContent = '';
+    api('login', { body: { name: $('nm').value, code: $('cd').value } }).then(function (j) {
+      if (!j.ok) { $('lerr').textContent = 'الاسم أو الكود غلط'; return; }
+      TK = j.token; try { localStorage.setItem('hoimea.admintoken', TK); localStorage.setItem('hoimea.adminname', j.name); } catch (e) {}
+      $('cd').value = ''; start();
+    }).catch(function () { $('lerr').textContent = 'مفيش اتصال'; });
+  };
+  $('cd').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('bLogin').click(); });
+
+  /* ---- push ---- */
+  function b64(s) { s = (s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'); var r = atob(s), o = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) o[i] = r.charCodeAt(i); return o; }
+  function swReg() { return 'serviceWorker' in navigator ? navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; }) : Promise.reject(new Error('nosw')); }
+  function pushState() {
+    var n = $('pushNote');
+    if (!('PushManager' in window) || !('Notification' in window)) { n.innerHTML = 'الجهاز ده مش بيدعم إشعارات الويب. على الآيفون: ضيف الصفحة للشاشة الرئيسية الأول وافتحها من هناك.'; return; }
+    if (Notification.permission === 'denied') { n.textContent = 'الإشعارات مقفولة من إعدادات المتصفح للموقع ده.'; return; }
+    swReg().then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (s) {
+      if (s) { n.textContent = 'الإشعارات شغالة على الجهاز ده.'; api('sub', { body: s.toJSON() }); $('bPush').textContent = 'الإشعارات شغالة'; }
+      else { n.textContent = 'الإشعارات مش مفعّلة على الجهاز ده. اضغط «فعّل الإشعارات» فوق.'; $('bPush').textContent = 'فعّل الإشعارات'; }
+    }).catch(function () {});
+  }
+  $('bPush').onclick = function () {
+    Notification.requestPermission().then(function (p) {
+      if (p !== 'granted') { $('pushNote').textContent = 'محتاج تسمح بالإشعارات.'; return; }
+      return Promise.all([swReg(), api('vapid')]).then(function (r) {
+        return r[0].pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(r[1].key) });
+      }).then(function (s) { return api('sub', { body: s.toJSON() }); }).then(pushState);
+    }).catch(function (e) { $('pushNote').textContent = 'فشل تفعيل الإشعارات: ' + (e && e.message || e); });
+  };
+  function unsubPush() {
+    if (!('serviceWorker' in navigator)) return Promise.resolve();
+    return navigator.serviceWorker.getRegistration().then(function (reg) {
+      return reg && reg.pushManager.getSubscription();
+    }).then(function (s) { if (s) return api('unsub', { body: { endpoint: s.endpoint } }).then(function () { return s.unsubscribe(); }); }).catch(function () {});
+  }
+
+  /* ---- إدارة الأدمنة ---- */
+  $('bMgr').onclick = function () { $('mgr').classList.toggle('hide'); };
+  function loadUsers() {
+    AK = $('ak').value; $('merr').textContent = '';
+    api('users', { admin: true }).then(function (j) {
+      if (!j.ok) { $('merr').textContent = 'كود الإدارة غلط'; $('ut').classList.add('hide'); return; }
+      $('ut').classList.remove('hide');
+      $('ut').querySelector('tbody').innerHTML = j.users.map(function (u) {
+        return '<tr><td>' + esc(u.name) + (u.active ? '' : ' <span class="pill rd">موقوف</span>') + '</td><td>' + u.devices + '</td><td>' + (u.last_login ? cairo(u.last_login) : '-') + '</td>' +
+          '<td><button class="btn ' + (u.active ? 'bad' : 'sec') + '" data-uid="' + u.id + '" data-on="' + (u.active ? 0 : 1) + '">' + (u.active ? 'إيقاف' : 'تفعيل') + '</button></td></tr>';
+      }).join('');
+    });
+  }
+  $('bLoad').onclick = loadUsers;
+  $('ut').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-uid]'); if (!b) return;
+    api('userset', { admin: true, body: { id: Number(b.getAttribute('data-uid')), active: b.getAttribute('data-on') === '1' } }).then(loadUsers);
+  });
+  $('bAdd').onclick = function () {
+    AK = $('ak').value;
+    api('useradd', { admin: true, body: { name: $('un').value, code: $('uc').value } }).then(function (j) {
+      if (!j.ok) { $('merr').textContent = j.error || 'فشل الحفظ (راجع كود الإدارة)'; return; }
+      $('uc').value = ''; $('merr').textContent = j.updated ? 'اتغير كود الأدمن وفُعّل.' : 'اتضاف الأدمن.'; loadUsers();
+    });
+  };
+
+  if (TK) start(); else show(false);
+  if (ME) $('nm').value = ME;
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && TK) load(); });
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.type === 'alert' && TK) load(); });
+})();
+</script>
+</body>
+</html>
