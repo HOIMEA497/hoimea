@@ -184,6 +184,7 @@ var state = {
   sending: false,
   sendErr: '',
   pending: null,     // تقرير مستني الشبكة (بيتبعت لوحده)
+  outbox: [],        // طابور التقارير المستنية الشبكة
   sendMsg: '',
   sendPct: 0,
   code: '',
@@ -210,7 +211,7 @@ var $overlay = document.getElementById('overlay');
 var $toast = document.getElementById('toast');
 
 /* ---------------- storage ---------------- */
-var DB_NAME = 'hoi-safety-pkg', DB_VER = 1;
+var DB_NAME = 'hoi-safety-pkg', DB_VER = 2;
 var db = null;
 
 function openDB() {
@@ -225,6 +226,7 @@ function openDB() {
           s.createIndex('stepId', 'stepId');
         }
         if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
+        if (!d.objectStoreNames.contains('outbox')) d.createObjectStore('outbox', { keyPath: 'id' });
       };
       req.onsuccess = function () { db = req.result; resolve(true); };
       req.onerror = function () { resolve(false); };
@@ -902,6 +904,25 @@ function viewReview() {
   return html;
 }
 
+/* قايمة التقارير المستنية الشبكة (طابور الأوفلاين) */
+function outboxHtml() {
+  var ob = state.outbox || [];
+  if (!ob.length) return '';
+  var rows = ob.map(function (it) {
+    var when = it.at ? new Date(it.at).toLocaleString('ar-EG') : '';
+    return '<div class="issue ' + (it.failed ? 'bad' : 'warn') + '" style="margin-top:10px">' +
+      '<b>' + esc(it.site || 'تقرير') + (it.date ? ' — ' + esc(it.date) : '') + '</b>' +
+      '<span>' + esc(when) + (it.blob ? ' · ' + fmtSize(it.blob.size) : '') + (it.tries ? ' · محاولات: ' + it.tries : '') + '</span>' +
+      (it.failed ? '<span>مش اتبعت: ' + esc(it.err || 'مرفوض من السيرفر') + '</span>' : '') +
+      '<div class="btn-row" style="margin-top:8px">' +
+        '<button type="button" class="btn" style="min-height:36px;margin:0;font-size:15px" data-act="ob-send" data-id="' + esc(it.id) + '">ارفع دلوقتي</button>' +
+        '<button type="button" class="btn ghost" style="min-height:36px;margin:0" data-act="ob-del" data-id="' + esc(it.id) + '">امسح</button>' +
+      '</div></div>';
+  }).join('');
+  return '<div class="card"><b>مستنيين النت (' + ob.length + ')</b>' +
+    '<p class="sub">محفوظين على التليفون، وهيبعتوا لوحدهم أول ما الشبكة ترجع.</p>' + rows + '</div>';
+}
+
 function viewExport() {
   var html = '<h1>الباكدج</h1>';
   var folder = pkgFolderName();
@@ -917,9 +938,7 @@ function viewExport() {
       (state.sending ? ' disabled' : '') + '>ارسل التقرير وابدء باكدج جديد</button></div>' +
       (state.sending ? '<div class="issue"><b>بنبعت التقرير</b><span id="sendtxt">' + esc(state.sendMsg || 'بنجهّز التقرير...') + '</span><div class="progress" style="margin-top:8px"><i id="sendbar" style="width:' + (state.sendPct || 0) + '%"></i></div></div>' : '') +
       (state.sentAt && !state.sending ? '<div class="issue ok"><b>اتبعث</b>تقرير الإكسل وصل في ' + esc(new Date(state.sentAt).toLocaleString('ar-EG')) + '</div>' : '') +
-      (state.pending && !state.sending ? '<div class="issue warn"><b>التقرير مستني الشبكة</b>محفوظ على التليفون، وهيبعت لوحده أول ما النت يرجع' +
-        (state.pending.tries ? ' (محاولات: ' + state.pending.tries + ')' : '') +
-        '<button type="button" class="btn ghost" style="min-height:36px;margin-top:6px" data-act="retry-send">ابعت دلوقتي</button></div>' : '') +
+      outboxHtml() +
       (state.sendErr && !state.sending ? '<div class="issue bad"><b>مش اتبعت</b>' + esc(state.sendErr) +
         '<button type="button" class="btn ghost" style="min-height:36px;margin-top:6px" data-act="send-report">جرّب تاني</button></div>' : '') +
       '</div>';
@@ -996,7 +1015,14 @@ function bindEvents() {
     else if (act === 'download') { doDownload(); }
     else if (act === 'upload') { doUpload(); }
     else if (act === 'send-report') { doSendReport(); }
-    else if (act === 'retry-send') { retryQueuedSend(true); }
+    else if (act === 'retry-send') { flushOutbox(true); }
+    else if (act === 'ob-send') { flushOutbox(true, t.getAttribute('data-id') || ''); }
+    else if (act === 'ob-del') {
+      var oid = t.getAttribute('data-id') || '';
+      if (oid && window.confirm('تمسح التقرير اللي مستني ده؟ مش هيتبعت خلاص.')) {
+        outboxDel(oid).then(function () { render(); toast('التقرير اتشال من الطابور'); });
+      }
+    }
     else if (act === 'reset') { doReset(); }
     else if (act === 'check-set') {
       var sid = t.getAttribute('data-step');
@@ -1780,6 +1806,7 @@ function sendSummary() {
    التقرير بيتحفظ على التليفون بنفس رقم الإرسال، فلو المحاولة كانت وصلت
    السيرفر والرد ضاع، المحاولة الجديدة بترجع "وصل" من غير ما يتبعت مرتين. */
 var PEND_KEY = 'pendingSend';
+var OB = 'outbox';
 var pendTimer = null;
 function pkgSig() {
   var first = state.shots.length ? state.shots[0].ts : 0;
@@ -1788,63 +1815,112 @@ function pkgSig() {
 function pendView(item) {
   return item ? { at: item.at, tries: item.tries || 0, name: item.name, size: item.blob ? item.blob.size : 0 } : null;
 }
-async function queueSend(item) {
-  state.pending = pendView(item);
-  try { await idbPut('kv', item, PEND_KEY); } catch (e) {}
-  startPendTimer();
-  render();
+async function outboxRefresh() {
+  var items = [];
+  try { items = await idbGetAll(OB); } catch (e) { items = []; }
+  items = (items || []).filter(function (x) { return x && x.id && x.blob; });
+  items.sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
+  state.outbox = items;
+  state.pending = items.length ? pendView(items[0]) : null;
+  return items;
 }
-async function dropQueuedSend() {
-  state.pending = null;
-  try { await idbDel('kv', PEND_KEY); } catch (e) {}
+/* حفظ التقرير على الجهاز. بيرجّع {ok:false, why:'space'} لو المساحة مش كفاية */
+async function outboxAdd(item) {
+  if (!item || !item.id) item = Object.assign({}, item, { id: newSendId() });
+  var need = (item.blob && item.blob.size ? item.blob.size : 0) + 1048576;
+  try {
+    if (navigator.storage && navigator.storage.estimate) {
+      var est = await navigator.storage.estimate();
+      var quota = Number(est.quota || 0), usage = Number(est.usage || 0);
+      if (quota && (quota - usage) < need) return { ok: false, why: 'space' };
+    }
+  } catch (e) {}
+  var ok = false;
+  try { ok = await idbPut(OB, item); } catch (e) { ok = false; }
+  if (!ok) return { ok: false, why: 'space' };
+  await outboxRefresh();
+  startPendTimer();
+  return { ok: true };
+}
+async function outboxDel(id) {
+  try { await idbDel(OB, id); } catch (e) {}
+  await outboxRefresh();
 }
 function startPendTimer() {
   if (pendTimer) return;
-  pendTimer = setInterval(function () { retryQueuedSend(false); }, 45000);
+  pendTimer = setInterval(function () { flushOutbox(false); }, 45000);
 }
-async function loadQueuedSend() {
-  var item = null;
-  try { item = await idbGet('kv', PEND_KEY); } catch (e) { item = null; }
-  if (!item || !item.blob) { state.pending = null; return null; }
-  state.pending = pendView(item);
-  startPendTimer();
-  return item;
+async function loadOutbox() {
+  /* ترحيل التقرير الواحد القديم لو كان محفوظ من نسخة أقدم */
+  try {
+    var old = await idbGet('kv', PEND_KEY);
+    if (old && old.id && old.blob) { await idbPut(OB, old); await idbDel('kv', PEND_KEY); }
+  } catch (e) {}
+  var items = await outboxRefresh();
+  if (items.length) startPendTimer();
+  return items;
 }
-async function retryQueuedSend(manual) {
+function obNetish(e) {
+  var k = e && e.kind;
+  return k === 'weaknet' || k === 'net' || k === 'stall' || k === 'noreply' || k === 'abort' ||
+    (k === 'http' && (e.status >= 500 || e.status === 408 || e.status === 429));
+}
+function obWhy(e) {
+  if (e && e.kind === 'http') return 'السيرفر رد بكود ' + e.status;
+  if (e && e.kind === 'badcode') return 'كود مسؤول السلامة فيه رموز مش مسموحة';
+  if (e && e.kind) return String(e.kind);
+  return 'خطأ غير معروف';
+}
+/* بيمشي على الطابور واحد ورا التاني. manual = المستخدم دوس بنفسه، وonlyId = تقرير واحد بس */
+async function flushOutbox(manual, onlyId) {
   if (state.sending) return;
-  var item = null;
-  try { item = await idbGet('kv', PEND_KEY); } catch (e) { item = null; }
-  if (!item || !item.blob) { state.pending = null; render(); return; }
+  var items = await outboxRefresh();
+  if (!items.length) { render(); return; }
   if (navigator.onLine === false) {
     if (manual) toast('النت لسه واصل مش شغال - هيحاول لوحده');
     return;
   }
-  state.sending = true; state.sendErr = ''; state.sendMsg = 'بنبعت التقرير اللي مستني...'; state.sendPct = 20;
-  render();
-  try {
-    var fd = new FormData();
-    fd.append('file', new File([item.blob], item.name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-    fd.append('site', item.site || '');
-    fd.append('officer', item.officer || '');
-    fd.append('date', item.date || todayISO());
-    if (item.summary) fd.append('summary', item.summary);
-    var res = await postReport(CONFIG.uploadUrl + '?report=1', fd, { 'x-upload-token': item.code || state.code, 'x-app-ver': APP_VER, 'x-send-id': item.id });
-    if (res.status < 200 || res.status >= 300) throw { kind: 'http', status: res.status };
-    var same = pkgSig() === item.sig;
-    await dropQueuedSend();
-    state.sending = false;
-    state.sentAt = Date.now();
-    if (same) { await finishPackage('sent'); toast('التقرير اللي كان مستني اتبعت - الباكدج اتقفل وبدأت واحد جديد'); }
-    else { render(); toast('التقرير اللي كان مستني اتبعت'); }
-  } catch (e) {
-    state.sending = false;
-    item.tries = (item.tries || 0) + 1;
-    item.at = Date.now();
-    try { await idbPut('kv', item, PEND_KEY); } catch (er) {}
-    state.pending = pendView(item);
-    render();
-    if (manual) toast('لسه مش قادر يبعت - هيحاول لوحده تاني');
+  var todo = items.filter(function (it) { return onlyId ? it.id === onlyId : (manual || !it.failed); });
+  if (!todo.length) { if (manual) toast('التقرير ده فشل قبل كده - دوس ارفع دلوقتي جوه الكارت'); return; }
+  state.sending = true; state.sendErr = ''; render();
+  var sentOk = 0, stopped = false;
+  for (var i = 0; i < todo.length; i++) {
+    var it = todo[i];
+    state.sendMsg = 'بنرفع ' + (i + 1) + ' من ' + todo.length + ' — ' + (it.site || 'تقرير') + (it.date ? ' — ' + it.date : '');
+    state.sendPct = 20; render();
+    try {
+      var fd = new FormData();
+      fd.append('file', new File([it.blob], it.name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      fd.append('site', it.site || '');
+      fd.append('officer', it.officer || '');
+      fd.append('date', it.date || todayISO());
+      if (it.summary) fd.append('summary', it.summary);
+      var res = await postReport(CONFIG.uploadUrl + '?report=1', fd, { 'x-upload-token': it.code || state.code, 'x-app-ver': APP_VER, 'x-send-id': it.id });
+      if (res.status < 200 || res.status >= 300) throw { kind: 'http', status: res.status };
+      var same = pkgSig() === it.sig;
+      await outboxDel(it.id);
+      sentOk++;
+      if (same) { try { await finishPackage('sent'); } catch (e2) {} }
+      toast('اتبعت: ' + (it.site || 'تقرير') + (it.date ? ' — ' + it.date : ''));
+    } catch (e) {
+      it.tries = (it.tries || 0) + 1;
+      it.lastTry = Date.now();
+      if (obNetish(e)) {
+        try { await idbPut(OB, it); } catch (er) {}
+        stopped = true;
+        break;
+      }
+      it.failed = true;
+      it.err = obWhy(e);
+      try { await idbPut(OB, it); } catch (er) {}
+    }
   }
+  state.sending = false;
+  state.sendPct = 100;
+  await outboxRefresh();
+  render();
+  if (sentOk) toast(sentOk === 1 ? 'التقرير اللي كان مستني اتبعت' : (sentOk + ' تقارير اتبعتوا'));
+  else if (stopped && manual) toast('لسه مش قادر يبعت - هيحاول لوحده تاني');
 }
 
 async function doSendReport() {
@@ -1854,6 +1930,7 @@ async function doSendReport() {
   state.sendMsg = 'بنجهّز التقرير...'; state.sendPct = 3;
   render();
   var tAll = Date.now();
+  var sendId = newSendId();
   try {
     await settlePending();
     sendProg('بنخلّص تجهيز الصور...', 8);
@@ -1863,14 +1940,13 @@ async function doSendReport() {
     var nm = 'REPORT-' + pkgFolderName().replace(/\s+/g, '_') + '.xlsx';
     if (!state.code) throw { kind: 'http', status: 401 };
     if (/[^\x00-\xFF]/.test(String(state.code))) throw { kind: 'badcode' };
+    var siteField = ((state.meta.siteName || '') + ' ' + (state.meta.section || '')).trim();
+    var summaryJson = JSON.stringify(sendSummary());
     sendProg('بنتأكد من النت...', 18);
     var pg = await pingServer(6000);
     if (!pg.ok) { sendProg('النت ضعيف جدًا، بنجرب تاني...', 18); pg = await pingServer(6000); }
     if (!pg.ok) throw { kind: 'weaknet' };
     if (pg.ms > 2500) sendProg('النت بطيء، الإرسال ممكن ياخد وقت...', 20);
-    var siteField = ((state.meta.siteName || '') + ' ' + (state.meta.section || '')).trim();
-    var sendId = newSendId();
-    var summaryJson = JSON.stringify(sendSummary());
     var res = null, tries = 2;
     for (var attempt = 1; attempt <= tries; attempt++) {
       var fd2 = new FormData();
@@ -1901,11 +1977,17 @@ async function doSendReport() {
       (k === 'http' && (e.status >= 500 || e.status === 408 || e.status === 429));
     if (netish && CONFIG.uploadUrl) {
       /* الشبكة قطعت: التقرير بيتحفظ على التليفون وهيبعت لوحده أول ما ترجع */
-      await queueSend({
+      var q = await outboxAdd({
         id: sendId, name: nm, blob: blob, site: siteField, officer: state.meta.officer || '',
         date: state.meta.date || todayISO(), summary: summaryJson, code: state.code,
         sig: pkgSig(), at: Date.now(), tries: 0
       });
+      if (!q.ok) {
+        state.sendErr = 'مساحة الجهاز خلصت، فالتقرير مش اتحفظ على التليفون. نزّل الملف من زر «نزّل الملف على التليفون» أو فضّي مساحة وجرّب تاني.';
+        render();
+        toast('مساحة الجهاز خلصت - التقرير مش اتحفظ');
+        return;
+      }
       state.sendErr = 'النت قطع قبل ما التقرير يوصل. التقرير محفوظ على التليفون وهيبعت لوحده أول ما الشبكة ترجع.';
       render();
       toast('التقرير محفوظ على التليفون - هيبعت لوحده لما النت يرجع');
@@ -2046,7 +2128,7 @@ window.__appBack = function () {
 /* ---------------- boot ---------------- */
 async function boot() {
   showLocalCopyNotice();
-  window.addEventListener('online', function () { retryQueuedSend(false); });
+  window.addEventListener('online', function () { flushOutbox(false); });
   var ok = await openDB();
   if (ok) {
     state.storage = 'indexeddb';
@@ -2095,9 +2177,9 @@ async function boot() {
   bindEvents();
   state.screen = 'home';
   /* تقرير كان مستني الشبكة من مرة فاتت: بنعرضه وبنحاول تاني */
-  var queued = await loadQueuedSend();
+  var queued = await loadOutbox();
   render();
-  if (queued && navigator.onLine !== false) setTimeout(function () { retryQueuedSend(false); }, 2500);
+  if (queued && queued.length && navigator.onLine !== false) setTimeout(function () { flushOutbox(false); }, 2500);
   quietRefresh();
 
   if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !window.Hoimea) {
@@ -2160,6 +2242,11 @@ function viewHome() {
     '<div class="home-logo"><img src="icons/logo.png" alt="HOI MEA"></div>' +
     '<div class="home-hero-sub">Site Safety Package</div>' +
     '</div>';
+  if (state.outbox && state.outbox.length) {
+    h += '<div class="issue warn" style="margin:0 0 12px"><b>فيه ' + state.outbox.length + ' مستنيين النت</b>' +
+      '<span>محفوظين على التليفون وهيبعتوا لوحدهم أول ما الشبكة ترجع.</span>' +
+      '<button type="button" class="btn ghost" style="min-height:36px;margin-top:8px" data-nav="export">شوفهم</button></div>';
+  }
   h += '<div class="tiles">';
   h += '<button type="button" class="tile" data-nav="matrix">' +
     '<span class="tile-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 4v16"/></svg></span><span class="tile-t">HOI Matrix</span>' +

@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  var DATA_URL = 'sites.json?v=54';
+  var DATA_URL = 'sites.json?v=55';
   var LOC_URL = 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/site-loc';
   var MAX_RESULTS = 12;
 
