@@ -2,7 +2,7 @@
    بيتحمّل قبل app.js: بيقفل الشاشة بشاشة دخول، وبعد ما الحساب يتأكد بيحمّل باقي التطبيق. */
 (function () {
   var FN = 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task';
-  var V = '61';
+  var V = '62';
   var K = { t: 'hoimea.token', r: 'hoimea.role', n: 'hoimea.name', u: 'hoimea.username' };
   var S = { token: '', role: '', name: '', username: '' };
   var ROLE_AR = { owner: 'مالك التطبيق', admin: 'أدمن', safety: 'مسؤول سلامة', field: 'ميداني' };
@@ -143,7 +143,8 @@
   function bar() {
     if (document.getElementById('hoi-fab')) return;
     var b = document.createElement('button');
-    b.id = 'hoi-fab'; b.type = 'button'; b.title = 'الحساب'; b.textContent = '👤';
+    b.id = 'hoi-fab'; b.type = 'button'; b.title = 'الحساب';
+    b.innerHTML = '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c.6-3.7 3.6-5.6 7.2-5.6s6.6 1.9 7.2 5.6"/></svg>';
     b.onclick = function () { sheet(); };
     var sh = document.createElement('div');
     sh.id = 'hoi-sheet';

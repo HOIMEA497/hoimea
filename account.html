@@ -41,6 +41,11 @@
   .tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
   .tabs button{flex:1;min-width:110px;padding:10px;border-radius:11px;border:1px solid #cdd8e4;background:#fff;font:inherit;font-weight:800;color:var(--muted);cursor:pointer}
   .tabs button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+  .urow{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:9px}
+  .utop{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:15.5px}
+  .umeta{font-size:12.5px;color:var(--muted);margin:3px 0 8px;direction:rtl}
+  .uacts{display:flex;gap:6px;flex-wrap:wrap}
+  .uacts .btn.sm{min-width:78px}
 </style>
 </head>
 <body data-fn="https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task">
@@ -69,7 +74,7 @@
     <div class="card" id="tab-users">
       <b>كل الحسابات</b>
       <div class="note">كل حساب له دور. المالك واحد بس ومينفعش يتعدل أو يتوقف من هنا.</div>
-      <div style="overflow-x:auto"><table id="ut"><thead><tr><th>الاسم</th><th>اليوزر</th><th>الدور</th><th>الحالة</th><th>أجهزة</th><th>آخر دخول</th><th></th></tr></thead><tbody></tbody></table></div>
+      <div id="ulist"></div>
       <div class="err" id="uerr"></div>
     </div>
 
@@ -141,27 +146,27 @@
     api('users').then(function (j) {
       if (!j.ok) { $('uerr').textContent = (j._st === 401) ? 'الجلسة انتهت. اعمل دخول تاني.' : 'مش قادرين نجيب الحسابات.'; return; }
       $('uerr').textContent = '';
-      var tb = $('ut').querySelector('tbody');
-      tb.innerHTML = (j.users || []).map(function (u) {
+      $('ulist').innerHTML = (j.users || []).map(function (u) {
         var mine = u.role === 'owner';
         var canEdit = !mine && (isOwner || u.role !== 'admin');
         var acts = '';
         if (canEdit) {
-          acts += '<button class="btn ' + (u.active ? 'bad' : 'sec') + ' sm" data-uid="' + u.id + '" data-on="' + (u.active ? 0 : 1) + '">' + (u.active ? 'إيقاف' : 'تفعيل') + '</button> ';
-          acts += '<button class="btn sec sm" data-pw="' + u.id + '">باسورد</button> ';
-          if (isOwner) acts += '<button class="btn sec sm" data-role="' + u.id + '" data-cur="' + u.role + '">الدور</button>';
+          acts += '<button class="btn ' + (u.active ? 'bad' : 'sec') + ' sm" data-uid="' + u.id + '" data-on="' + (u.active ? 0 : 1) + '">' + (u.active ? 'إيقاف' : 'تفعيل') + '</button>';
+          acts += '<button class="btn sec sm" data-pw="' + u.id + '">كلمة السر</button>';
+          if (isOwner) acts += '<button class="btn sec sm" data-role="' + u.id + '" data-cur="' + u.role + '">تغيير الدور</button>';
         } else {
-          acts = '<span class="pill rd">محمي</span>';
+          acts = '<span class="pill rd">حساب محمي - مينفعش يتعدل</span>';
         }
-        return '<tr><td>' + esc(u.name) + '</td><td dir="ltr" style="text-align:left">' + esc(u.username) + '</td><td><span class="pill bl">' + (ROLE_AR[u.role] || u.role) + '</span></td>' +
-          '<td>' + (u.active ? '<span class="pill gn">شغال</span>' : '<span class="pill rd">موقوف</span>') + '</td>' +
-          '<td>' + (u.devices || 0) + '</td><td>' + (u.last_login ? cairo(u.last_login) : '-') + '</td><td style="white-space:nowrap">' + acts + '</td></tr>';
+        return '<div class="urow">' +
+          '<div class="utop"><b>' + esc(u.name) + '</b> <span class="pill bl">' + (ROLE_AR[u.role] || u.role) + '</span> ' + (u.active ? '<span class="pill gn">شغال</span>' : '<span class="pill rd">موقوف</span>') + '</div>' +
+          '<div class="umeta"><span dir="ltr">' + esc(u.username) + '</span> · ' + (u.devices || 0) + ' جهاز · آخر دخول ' + (u.last_login ? cairo(u.last_login) : 'لسه مفيش') + '</div>' +
+          '<div class="uacts">' + acts + '</div></div>';
       }).join('');
       $('reqState').textContent = j.require_login ? 'مفتوح (الدخول إجباري)' : 'مقفول (النسخ القديمة شغالة بالكود)';
     });
   }
 
-  $('ut').addEventListener('click', function (e) {
+  $('ulist').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     if (b.hasAttribute('data-on')) {
       var on = b.getAttribute('data-on') === '1';
