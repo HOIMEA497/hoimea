@@ -9,7 +9,7 @@
   var MAX_RESULTS = 12;
 
   var S = { rows: null, loading: false, err: '', q: '', sel: null, map: null, marker: null, hideList: false,
-            mode: 'search', form: { n: '', code: '', r: '', s: '', lat: null, lon: null }, formMap: null, formMarker: null,
+            mode: 'search', form: { n: '', r: '', s: '', lat: null, lon: null }, formMap: null, formMarker: null,
             saving: false };
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -38,9 +38,9 @@
     }
   }
 
-  function locPost(body, code) {
+  function locPost(body) {
     var h = { 'Content-Type': 'application/json' };
-    if (code) h['x-officer-code'] = code;
+    try { var tk = localStorage.getItem('hoimea.token') || ''; if (tk) h['x-user-token'] = tk; } catch (e) {}
     return fetch(LOC_URL, { method: 'POST', headers: h, body: JSON.stringify(body) })
       .then(function (r) { return r.json().then(function (j) { j = j || {}; j.status = r.status; return j; }); });
   }
@@ -206,8 +206,6 @@
       '<p class="sub" style="margin-top:0">أضف لوكيشن لرقم موقع جديد أو صحّح مكان موقع موجود.</p>' +
       '<div class="field" style="margin-top:0"><label for="st_fn">رقم الموقع</label>' +
       '<input id="st_fn" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="مثال: 0001 أو 1" value="' + esc(f.n) + '"></div>' +
-      '<div class="field"><label for="st_fcode">كود مسؤول السلامة</label>' +
-      '<input id="st_fcode" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="الكود"></div>' +
       '<div class="field"><label>مكان الموقع على الخريطة</label>' +
       '<div id="st_fmap" class="tk-map" style="margin-top:0"></div>' +
       '<button type="button" class="btn ghost" data-st="myloc" style="margin-top:8px">اختر موقعي</button>' +
@@ -279,25 +277,24 @@
     if (S.saving) return;
     var n = normNo(S.form.n);
     if (!n) { showSaveErr('اكتب رقم الموقع الأول.'); return; }
-    if (!S.form.code) { showSaveErr('اكتب كود مسؤول السلامة.'); return; }
     if (S.form.lat == null || S.form.lon == null) { showSaveErr('دوس على الخريطة تحدد مكان الموقع.'); return; }
     if (findRow(n)) { showSaveErr('الرقم ده موجود بالفعل.'); return; }
 
     S.saving = true;
     var btn = document.querySelector('[data-st="save"]');
     if (btn) { btn.disabled = true; btn.textContent = 'بنحفظ...'; }
-    locPost({ op: 'save', site_no: n, lat: S.form.lat, lon: S.form.lon, region: S.form.r, subregion: S.form.s }, S.form.code)
+    locPost({ op: 'save', site_no: n, lat: S.form.lat, lon: S.form.lon, region: S.form.r, subregion: S.form.s })
       .then(function (j) {
         S.saving = false;
         if (j && j.ok) {
           mergeAdded([j.item || { site_no: n, lat: S.form.lat, lon: S.form.lon, region: S.form.r, subregion: S.form.s }]);
           var row = findRow(n);
           S.mode = 'search'; S.q = row ? row.n : n; S.sel = row; S.hideList = true;
-          S.form = { n: '', code: '', r: '', s: '', lat: null, lon: null };
+          S.form = { n: '', r: '', s: '', lat: null, lon: null };
           rerender();
           return;
         }
-        if (j && j.error === 'badcode') { showSaveErr('الكود غلط، جرّب تاني.'); return; }
+        if (j && j.error === 'login') { showSaveErr('حسابك مش مسموح له يضيف موقع، أو الجلسة خلصت. سجّل الدخول تاني.'); return; }
         if (j && j.error === 'exists') { showSaveErr('الرقم ده موجود بالفعل.'); return; }
         showSaveErr('مقدرناش نحفظ. جرّب تاني.');
       })
@@ -318,7 +315,7 @@
     var a = t.getAttribute('data-st');
     if (a === 'pick') pick(t.getAttribute('data-n') || '');
     else if (a === 'retry') { S.err = ''; load(); }
-    else if (a === 'add') { S.mode = 'add'; S.form = { n: S.q || '', code: '', r: '', s: '', lat: null, lon: null }; S.saving = false; rerender(); }
+    else if (a === 'add') { S.mode = 'add'; S.form = { n: S.q || '', r: '', s: '', lat: null, lon: null }; S.saving = false; rerender(); }
     else if (a === 'back') { S.mode = 'search'; rerender(); }
     else if (a === 'myloc') myLocation();
     else if (a === 'save') save();
@@ -329,7 +326,6 @@
     if (e.target.id === 'st_q') {
       S.q = e.target.value; S.sel = null; S.hideList = false; killMap(); paint();
     } else if (e.target.id === 'st_fn') { S.form.n = e.target.value; }
-    else if (e.target.id === 'st_fcode') { S.form.code = e.target.value; }
     else if (e.target.id === 'st_fr') { S.form.r = e.target.value; }
     else if (e.target.id === 'st_fs') { S.form.s = e.target.value; }
   });

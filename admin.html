@@ -47,11 +47,9 @@
 
 <main>
   <section class="card" id="loginCard">
-    <h2>كود الإدارة</h2>
-    <label for="key">اكتب كود الإدارة</label>
-    <input id="key" type="password" inputmode="text" autocomplete="current-password" placeholder="كود الإدارة">
-    <button type="button" id="login">دخول</button>
-    <p class="hint">الكود بيتحفظ على الجهاز ده بس، مش بيتبعت لحد ولا بيتخزن على السيرفر.</p>
+    <h2>إدارة البيانات</h2>
+    <p class="hint" id="gateTxt">الصفحة دي بتفتح بحساب المالك أو الأدمن. سجّل الدخول من التطبيق وبعدين ارجع هنا.</p>
+    <p><a href="./index.html">فتح التطبيق وتسجيل الدخول</a></p>
     <div class="msg err" id="loginMsg"></div>
   </section>
 
@@ -105,9 +103,8 @@
     FN = (q || localStorage.getItem('hoimea.fn') || '').replace(/\/+$/, '');
     if (q) localStorage.setItem('hoimea.fn', FN);
   }
-  // الكود مبقى بيتخزن على الجهاز: الجلسة بس، وبيروح مع القفل
-  var KEY = '';
-  try { KEY = sessionStorage.getItem('hoimea.adminkey') || ''; localStorage.removeItem('hoimea.adminkey'); } catch (e) { KEY = ''; }
+  var TK = '', ROLE = '';
+  try { TK = localStorage.getItem('hoimea.token') || ''; ROLE = localStorage.getItem('hoimea.role') || ''; sessionStorage.removeItem('hoimea.adminkey'); localStorage.removeItem('hoimea.adminkey'); } catch (e) {}
   var $ = function (id) { return document.getElementById(id); };
 
   function say(el, text, bad) {
@@ -116,16 +113,12 @@
   }
   function show(el, on) { el.classList.toggle('hide', !on); }
 
-  function enter(key) {
+  function enter() {
     if (!FN) { say($('loginMsg'), 'رابط السيرفر مش مضبوط في الصفحة. كلّم المسؤول.', true); return; }
-    if (!key) { say($('loginMsg'), 'اكتب كود الإدارة الأول.', true); return; }
-    KEY = key;
-    say($('loginMsg'), '');
-    $('login').disabled = true;
+    if (!TK) { return; }
+    if (ROLE !== 'owner' && ROLE !== 'admin') { say($('loginMsg'), 'الصفحة دي مش متاحة لحسابك.', true); return; }
     loadMeta().then(function (ok) {
-      $('login').disabled = false;
-      if (!ok) { KEY = ''; say($('loginMsg'), 'الكود غلط أو السيرفر مش شغال. جرّب تاني.', true); return; }
-      try { sessionStorage.setItem('hoimea.adminkey', KEY); } catch (e) {}
+      if (!ok) { say($('loginMsg'), 'الصفحة دي مش متاحة لحسابك أو الجلسة خلصت. سجّل الدخول من التطبيق تاني.', true); return; }
       show($('loginCard'), false);
       show($('panel'), true);
       loadPackages();
@@ -134,7 +127,7 @@
 
   function loadMeta() {
     $('metaBody').innerHTML = '<tr><td colspan="3" class="empty">جاري التحميل...</td></tr>';
-    return fetch(FN + '?admin=1&meta=1', { headers: { 'x-admin-key': KEY } })
+    return fetch(FN + '?admin=1&meta=1', { headers: { 'x-user-token': TK } })
       .then(function (r) { if (!r.ok) throw new Error('bad'); return r.json(); })
       .then(function (j) {
         var rows = j.datasets || [];
@@ -156,7 +149,7 @@
 
   function loadPackages() {
     $('pkgBody').innerHTML = '<tr><td colspan="5" class="empty">جاري التحميل...</td></tr>';
-    fetch(FN + '?json=1', { headers: { 'x-admin-key': KEY } })
+    fetch(FN + '?json=1', { headers: { 'x-user-token': TK } })
       .then(function (r) { if (!r.ok) throw new Error('bad'); return r.json(); })
       .then(function (j) {
         var list = j.packages || [];
@@ -322,12 +315,12 @@
         say($('upMsg'), 'بيتم الرفع...');
         return fetch(FN + '?admin=1&json=1', {
           method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-admin-key': KEY },
+          headers: { 'content-type': 'application/json', 'x-user-token': TK },
           body: JSON.stringify({ source: f.name, strip_nid: strip, datasets: sets }),
         });
       })
       .then(function (r) {
-        if (r.status === 401) throw new Error('key');
+        if (r.status === 401 || r.status === 403) throw new Error('key');
         if (!r.ok) throw new Error('server');
         var ct = r.headers.get('content-type') || '';
         // the function answers JSON; an older deploy answers with an HTML page
@@ -351,17 +344,15 @@
       })
       .catch(function (e) {
         var msg = 'الرفع فشل. جرّب تاني.';
-        if (e.message === 'key') msg = 'الكود غلط. اعمل دخول تاني.';
+        if (e.message === 'key') msg = 'الجلسة خلصت أو الحساب مش مسموح. سجّل الدخول من التطبيق.';
         else if (e.message === 'sheets') msg = 'الملف مش فيه شيتات معروفة (Field team أو In House Team).';
         else if (e.message === 'lib') msg = 'مكتبة قراءة الإكسيل مش موجودة. افتح الصفحة تاني.';
         say($('upMsg'), msg, true);
-        if (e.message === 'key') { try { sessionStorage.removeItem('hoimea.adminkey'); } catch (er) {} show($('panel'), false); show($('loginCard'), true); }
+        if (e.message === 'key') { show($('panel'), false); show($('loginCard'), true); }
       })
       .then(function () { $('upload').disabled = false; });
   }
 
-  $('login').addEventListener('click', function () { enter($('key').value.trim()); });
-  $('key').addEventListener('keydown', function (e) { if (e.key === 'Enter') enter($('key').value.trim()); });
   $('upload').addEventListener('click', upload);
   $('refreshMeta').addEventListener('click', function () { loadMeta(); });
   $('refreshPkg').addEventListener('click', function () { loadPackages(); });
@@ -370,7 +361,7 @@
     if (e.target && e.target.tagName === 'A') setTimeout(loadPackages, 2000);
   });
 
-  if (KEY) { $('key').value = KEY; enter(KEY); }
+  enter();
 })();
 </script>
 </body>
