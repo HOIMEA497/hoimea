@@ -115,10 +115,8 @@
 <section id="gate">
   <div class="card">
     <h1>لوحة متابعة السلامة</h1>
-    <p>الصفحة دي للإدارة. اكتب كود الإدارة عشان تشوف بيانات المواقع.</p>
-    <input id="key" type="password" inputmode="text" autocomplete="current-password" placeholder="كود الإدارة">
-    <button type="button" class="btn" id="login" style="width:100%">دخول</button>
-    <p style="font-size:12.5px;margin-top:12px">الكود بيتحفظ في الجلسة بس، ومش بيتبعت لأي حد.</p>
+    <p id="gateTxt">الصفحة دي بتفتح بحسابك. سجّل الدخول من التطبيق وبعدين ارجع هنا.</p>
+    <a class="btn" href="./index.html" style="display:block;text-align:center;text-decoration:none">فتح التطبيق وتسجيل الدخول</a>
     <div class="msg" id="gateMsg"></div>
   </div>
 </section>
@@ -192,8 +190,8 @@
 <script>
 (function () {
   var FN = (document.body.getAttribute('data-fn') || '').replace(/\/+$/, '');
-  var KEY = '';
-  try { KEY = sessionStorage.getItem('hoimea.adminkey') || ''; } catch (e) { KEY = ''; }
+  var TK = '', ROLE = '';
+  try { TK = localStorage.getItem('hoimea.token') || ''; ROLE = localStorage.getItem('hoimea.role') || ''; sessionStorage.removeItem('hoimea.adminkey'); } catch (e) {}
   var $ = function (id) { return document.getElementById(id); };
   var DATA = null;
   var DEMO = /[?&]demo=1/.test(location.search);
@@ -268,10 +266,8 @@
     };
   }
 
-  /* بعض المتصفحات بتمنع الطلب اللي فيه هيدر زيادة؛ لو حصل كده بنجرب بالكود في الرابط */
   function apiGet(qs) {
-    return fetch(FN + qs, { headers: { 'x-admin-key': KEY } })
-      .catch(function () { return fetch(FN + qs + '&key=' + encodeURIComponent(KEY)); });
+    return fetch(FN + qs, { headers: { 'x-user-token': TK } });
   }
 
   function load() {
@@ -280,22 +276,24 @@
     if (DEMO) { DATA = demoData(); show($('demoBanner'), true); paint(); return; }
     return apiGet('?dash=1&days=30')
       .then(function (r) {
-        if (r.status === 401) { var e = new Error('key'); e.code = 401; throw e; }
+        if (r.status === 401) { var e = new Error('login'); e.code = 401; throw e; }
+        if (r.status === 403) { var e3 = new Error('forbidden'); e3.code = 403; throw e3; }
         if (!r.ok) throw new Error('server');
         return r.json();
       })
       .then(function (j) {
         DATA = j;
-        try { sessionStorage.setItem('hoimea.adminkey', KEY); } catch (e) {}
         show($('gate'), false); show($('app'), true);
         paint();
       })
       .catch(function (e) {
         if (e.code === 401) {
-          KEY = '';
-          try { sessionStorage.removeItem('hoimea.adminkey'); } catch (er) {}
+          try { ['token','role','name','username'].forEach(function (k) { localStorage.removeItem('hoimea.' + k); }); } catch (er) {}
           show($('gate'), true); show($('app'), false);
-          say($('gateMsg'), 'الكود غلط. جرّب تاني.');
+          say($('gateMsg'), 'الجلسة خلصت. سجّل الدخول من التطبيق تاني.');
+        } else if (e.code === 403) {
+          show($('gate'), true); show($('app'), false);
+          say($('gateMsg'), 'الصفحة دي مش متاحة لحسابك.');
         } else {
           say($('gateMsg'), 'تعذّر تحميل البيانات. اتأكد من النت وجرّب تاني.');
           show($('gate'), true); show($('app'), false);
@@ -431,12 +429,8 @@
     var body = JSON.stringify({ sites: sites });
     fetch(FN + '?sites=1', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-admin-key': KEY },
+      headers: { 'content-type': 'application/json', 'x-user-token': TK },
       body: body
-    }).catch(function () {
-      return fetch(FN + '?sites=1&key=' + encodeURIComponent(KEY), {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: body
-      });
     }).then(function (r) {
       if (!r.ok) throw new Error('bad');
       return r.json();
@@ -451,15 +445,6 @@
     }).then(function () { $('btnSaveSites').disabled = false; });
   }
 
-  function enter(k) {
-    KEY = (k || '').trim();
-    if (!KEY) { say($('gateMsg'), 'اكتب كود الإدارة الأول.'); return; }
-    $('login').disabled = true;
-    load().then(function () { $('login').disabled = false; });
-  }
-
-  $('login').addEventListener('click', function () { enter($('key').value); });
-  $('key').addEventListener('keydown', function (e) { if (e.key === 'Enter') enter($('key').value); });
   $('btnReload').addEventListener('click', function () { load(); });
   $('btnPrint').addEventListener('click', function () { window.print(); });
   $('btnSites').addEventListener('click', function () { show($('sitesCard'), $('sitesCard').classList.contains('hide')); });
@@ -467,7 +452,9 @@
   $('btnSaveSites').addEventListener('click', saveSites);
 
   if (DEMO) { show($('gate'), false); show($('app'), true); load(); }
-  else if (KEY) { $('key').value = KEY; enter(KEY); }
+  else if (!TK) { show($('gate'), true); show($('app'), false); }
+  else if (ROLE === 'field') { show($('gate'), true); show($('app'), false); say($('gateMsg'), 'الصفحة دي مش متاحة لحسابك.'); }
+  else { if (ROLE === 'safety') show($('btnSites'), false); load(); }
 })();
 </script>
 </body>
