@@ -663,14 +663,21 @@ function viewRisk() {
   /* القسم الرابع: خطر مش في البنود */
   h += '<div class="card"><h2 style="margin-top:0">إجراء تصحيحي</h2>' +
     '<p class="sub">لو في خطر مش موجود في البنود فوق، اكتبه هنا بإيدك. أي خطر بتكتبه بيفتح صور مطلوبة باسم «إجراء تصحيحي».</p>';
-  var shown = Math.min(RISK_EXTRA_MAX, Math.max(1, r.extra.filter(function (e) { return e && (e.h || e.c); }).length + 1));
+  var shown = Math.min(RISK_EXTRA_MAX, Math.max(1, r.extra.filter(function (e) { return e && (e.h || e.c || e.e || e.s || e.l || e.r); }).length + 1));
   for (var e = 0; e < shown; e++) {
     var ent = r.extra[e] || { h: '', c: '' };
     var has = String(ent.h || '').trim();
     h += '<div class="rex"><div class="field"><label>الخطر ' + (e + 1) + '</label>' +
       '<textarea data-rx="' + e + '" data-f="h" placeholder="اكتب الخطر">' + esc(ent.h || '') + '</textarea></div>' +
+      '<div class="field"><label>من المعرض للخطر</label>' +
+      '<textarea data-rx="' + e + '" data-f="e" placeholder="مين معرض للخطر">' + esc(ent.e || '') + '</textarea></div>' +
       '<div class="field"><label>التحكم في الخطر (اختياري)</label>' +
-      '<textarea data-rx="' + e + '" data-f="c" placeholder="الإجراء التصحيحي">' + esc(ent.c || '') + '</textarea></div>';
+      '<textarea data-rx="' + e + '" data-f="c" placeholder="الإجراء التصحيحي">' + esc(ent.c || '') + '</textarea></div>' +
+      '<div class="row2">' +
+      '<div class="field"><label>الشدة</label><input type="number" inputmode="numeric" min="1" max="5" data-rx="' + e + '" data-f="s" value="' + esc(ent.s || '') + '"></div>' +
+      '<div class="field"><label>الاحتمالية</label><input type="number" inputmode="numeric" min="1" max="5" data-rx="' + e + '" data-f="l" value="' + esc(ent.l || '') + '"></div>' +
+      '</div>' +
+      '<div class="field"><label>التقييم</label><input type="number" inputmode="numeric" data-rx="' + e + '" data-f="r" value="' + esc(ent.r || '') + '" placeholder="الشدة × الاحتمالية"></div>';
     if (has) {
       var sid = 'rkx' + (e + 1), n = countFor(sid);
       h += '<div class="rph ' + (n >= 1 ? 'ok' : 'req') + '">مطلوب صور «إجراء تصحيحي ' + (e + 1) + '» <b>(' + n + '/1)</b>' +
