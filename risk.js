@@ -734,7 +734,7 @@ function viewF99() {
     '<div class="btn-row"><button type="button" class="btn secondary" data-act="f99-sketch">' + (f.sketch ? 'عدّل الرسم' : 'ارسم الكروكى') + '</button></div></div>';
   var miss = f99Missing();
   h += '<div class="issue ' + (miss.length ? 'bad' : 'ok') + '" id="f99block" style="margin:8px 0">' + (miss.length ? '<b>خطة الطوارئ مش مكتملة</b>ناقص: ' + miss.join('، ') : '<b>خطة الطوارئ مكتملة</b>دوس احفظ وكمّل') + '</div>';
-  h += '<div class="btn-row"><button type="button" class="btn" data-act="f99-next"' + (miss.length ? ' style="opacity:.55"' : '') + '>احفظ وكمّل للخطوات</button></div>';
+  h += '<div class="btn-row"><button type="button" class="btn" data-act="f99-next"' + (miss.length ? ' style="opacity:.55"' : '') + '>احفظ وكمّل</button></div>';
   h += '<div class="btn-row"><button type="button" class="btn ghost" data-act="risk-back">→ تقييم المخاطر</button></div>';
   return h;
 }
