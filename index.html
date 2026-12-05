@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b5fa5">
 <title>HOIMEA</title>
-<link rel="manifest" href="manifest.webmanifest?v=71">
+<link rel="manifest" href="manifest.webmanifest?v=72">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <style>
 /* أساسيات الانترو والهيكل متضمنة هنا، عشان شاشة الفتح ترسم فورًا من غير ما تستنى styles.css */
@@ -27,13 +27,13 @@ html,body{margin:0;padding:0;background:#f2f5f3}
 @media (prefers-reduced-motion:reduce){.intro *{animation-duration:.01s !important;animation-delay:0s !important}}
 </style>
 <!-- الملفات اللي الفتح محتاجها بتبدأ تنزيل بدري وبالتوازي -->
-<link rel="preload" as="script" href="extras.js?v=71">
-<link rel="preload" as="script" href="risk.js?v=71">
-<link rel="preload" as="script" href="app.js?v=71">
+<link rel="preload" as="script" href="extras.js?v=72">
+<link rel="preload" as="script" href="risk.js?v=72">
+<link rel="preload" as="script" href="app.js?v=72">
 <link rel="preload" as="image" href="icons/logo.png">
 <!-- styles.css مش بتوقف الرسم: الانترو بيظهر فورًا وهي بتطبق وراه -->
-<link rel="preload" as="style" href="styles.css?v=71" onload="this.onload=null;this.rel='stylesheet'">
-<noscript><link rel="stylesheet" href="styles.css?v=71"></noscript>
+<link rel="preload" as="style" href="styles.css?v=72" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="styles.css?v=72"></noscript>
 </head>
 <body>
 <div id="intro" class="intro" dir="ltr" aria-hidden="true">
@@ -75,6 +75,6 @@ html,body{margin:0;padding:0;background:#f2f5f3}
 <div id="toast" class="toast" hidden></div>
 <!-- اللي فتح التطبيق محتاجه بس. الخرايط والمواقع والتتبع والإكسل والـPDF بيتحمّلوا أول ما تفتح شاشتهم -->
 <!-- الدخول والأدوار: auth.js بيحمّل extras.js وrisk.js وapp.js بعد ما الحساب يتأكد -->
-<script src="auth.js?v=71"></script>
+<script src="auth.js?v=72"></script>
 </body>
 </html>

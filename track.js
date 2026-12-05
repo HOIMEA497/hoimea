@@ -201,7 +201,7 @@
 
   function html() {
     var sug = plateSuggestions();
-    return BACK + '<h1>HOI Track</h1>' + (TRACK_SOURCE === 'mock' ? '<div class="issue" style="margin:8px 0"><b>نسخة تجريبية</b>البيانات دي وهمية لحد ما نوصّل المصدر الحقيقي.</div>' : '') +
+    return BACK + '<h1>HOI Live Location</h1>' + (TRACK_SOURCE === 'mock' ? '<div class="issue" style="margin:8px 0"><b>نسخة تجريبية</b>البيانات دي وهمية لحد ما نوصّل المصدر الحقيقي.</div>' : '') +
       '<div class="field" style="margin-top:0"><label for="tk_plate">رقم العربية</label>' +
       '<input id="tk_plate" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ف س ن 2358" value="' + esc(T.plate) + '">' +
       '<div id="tk_list" class="tk-list" style="display:none"></div></div>' +
