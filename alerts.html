@@ -123,12 +123,15 @@
     document.title = (j.unread ? '(' + j.unread + ') ' : '') + 'HOIMEA - تنبيهات المواقع';
     if (!DATA.length) { $('list').innerHTML = '<div class="card empty">' + (stale ? 'مفيش تنبيهات مسجلة. التتبع واقف دلوقتي، فده مش معناه إن مفيش زيارات.' : 'مفيش تنبيهات لسه') + '</div>'; return; }
     $('list').innerHTML = DATA.map(function (a) {
-      return '<div class="card al ' + (a.read ? '' : 'new') + (String(a.id) === HL ? ' hl' : '') + '" data-id="' + a.id + '">' +
-        '<div style="flex:1"><div class="plate">' + esc(a.plate_label || '-') + '</div>' +
-        '<div><span class="site">' + esc(a.site_code || '-') + '</span>' + (a.site_name ? ' - ' + esc(a.site_name) : '') + (a.region ? ' <span class="meta">(' + esc(a.region) + (a.subregion ? ' / ' + esc(a.subregion) : '') + ')</span>' : '') + '</div>' +
-        '<div class="meta">وصلت: ' + cairo(a.arrived_at) + ' &nbsp;|&nbsp; مدة المكوث الفعلية: <b>' + dwell(a.dwell_minutes) + '</b></div>' +
-        '<div class="meta">الحد الأدنى 10 دقايق</div></div>' +
-        '<span class="pill ' + (a.read ? 'rd' : 'new') + '">' + (a.read ? 'مقروء' : 'جديد') + '</span></div>';
+      var bad = !!a.invalid;
+      var site = '<div><span class="site">' + esc(a.site_code || '-') + '</span>' + (a.site_name ? ' - ' + esc(a.site_name) : '') + (a.region ? ' <span class="meta">(' + esc(a.region) + (a.subregion ? ' / ' + esc(a.subregion) : '') + ')</span>' : '') + '</div>';
+      var body = bad
+        ? '<div class="meta">سُجّل: ' + cairo(a.created_at) + ' &nbsp;|&nbsp; آخر إشارة GPS: ' + cairo(a.last_fix_at) + '</div><div class="meta" style="color:#b42318"><b>' + esc(a.invalid_reason || 'غير صحيح') + '</b></div>'
+        : '<div class="meta">أول إشارة GPS جوه الموقع: ' + cairo(a.arrived_at) + (a.last_fix_at ? ' &nbsp;|&nbsp; آخر إشارة: ' + cairo(a.last_fix_at) : '') + '</div>' +
+          '<div class="meta">مدة المكوث (آخر إشارة − أول إشارة): <b>' + dwell(a.dwell_minutes) + '</b> &nbsp;|&nbsp; الحد الأدنى 10 دقايق</div>';
+      return '<div class="card al ' + (a.read || bad ? '' : 'new') + (String(a.id) === HL ? ' hl' : '') + '" data-id="' + a.id + '"' + (bad ? ' style="opacity:.7;border-color:#b42318"' : '') + '>' +
+        '<div style="flex:1"><div class="plate">' + esc(a.plate_label || '-') + '</div>' + site + body + '</div>' +
+        '<span class="pill ' + (bad ? 'rd' : (a.read ? 'rd' : 'new')) + '"' + (bad ? ' style="background:#fde7e7;color:#b42318"' : '') + '>' + (bad ? 'غير صحيح' : (a.read ? 'مقروء' : 'جديد')) + '</span></div>';
     }).join('');
     if (HL) { var el = document.querySelector('[data-id="' + HL + '"]'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' }); HL = ''; }
   }
