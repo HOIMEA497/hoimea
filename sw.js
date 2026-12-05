@@ -1,4 +1,4 @@
-var CACHE = 'hoi-safety-v73';
+var CACHE = 'hoi-safety-v74';
 var ASSETS = [
   './',
   './index.html',

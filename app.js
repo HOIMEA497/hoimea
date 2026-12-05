@@ -71,16 +71,16 @@ var STEPS = [
   { id:'car_rear', folder:'Car', title:'العربية من ورا + اللوحة', min:1, max:4,
     shoot:'صورة من ورا، واللوحة الخلفية تكون مقروءة (الأرقام والحروف).',
     checks:[{id:'plate', q:'اللوحة الخلفية واضحة ومقروءة؟'}] },
-  { id:'car_belts_front', folder:'Car', title:'الأحزمة الأمامية', min:1, max:3,
-    shoot:'صورة للحزامين الأماميين وهما مربوطين.' },
-  { id:'car_belts_rear', folder:'Car', title:'الأحزمة الخلفية', min:1, max:3,
-    shoot:'صورة توضح الـ3 أحزمة الخلفية.' },
+  { id:'car_belts_front', folder:'Car', title:'أحزمة الأمان الأمامية', min:1, max:3,
+    shoot:'صورة لحزامين الأمان وهما مربوطين.' },
+  { id:'car_belts_rear', folder:'Car', title:'أحزمة الأمان الخلفية', min:1, max:3,
+    shoot:'صورة لـ3 أحزمة الأمان الخلفية وهم مربوطين.' },
   { id:'car_airbag_driver', folder:'Car', title:'إيرباج الدركسيون', min:1, max:3,
     shoot:'صورة للدركسيون تبين الإيرباج.' },
   { id:'car_airbag_passenger', folder:'Car', title:'إيرباج التابلوه', min:1, max:3,
-    shoot:'صورة للتابلوه تبين إيرباج الراكب.' },
+    shoot:'صور للتابلوه وإظهار إيرباج الراكب.' },
   { id:'car_dash', folder:'Car', title:'لمبات التشيك - صورتين', min:2, max:4,
-    shoot:'صورة للعداد قبل التشغيل (اللمبات مولعة) وصورة بعد التشغيل (اللمبات طفت).',
+    shoot:'صورة للعداد قبل التشغيل وصورة بعد التشغيل.',
     checks:[{id:'dash_off', q:'اللمبات بتطفى بعد التشغيل؟'}] },
   { id:'car_licenses', folder:'Car', title:'رخصة العربية ورخصة السواق', min:2, max:4,
     shoot:'صورة واضحة لرخصة العربية وصورة واضحة لرخصة السواق، وتاريخ الانتهاء يبان في الاتنين.',
@@ -92,12 +92,12 @@ var STEPS = [
     shoot:'صورة واحدة فيها: شنطة الإسعافات الصغيرة + المثلث (أو القمع) + الطفاية الصغيرة.',
     rule:'الصغيرة اللي مع الإسعافات والمثلث دي طفاية العربية، وأي ماركة عادي.' },
   { id:'car_ext', folder:'Car', title:'طفاية حريق السياره', min:1, max:3,
-    shoot:'كلوز أب على مؤشر الطفاية وتاريخ الإنتاج.',
+    shoot:'صورة لمؤشر الطفاية وصورة لتاريخ انتاج الطفاية.',
     checks:[{id:'car_ext_green', q:'مؤشر طفاية العربية في المنطقة الخضراء؟'}] },
 
   /* ---------- ID ---------- */
   { id:'id_badges', folder:'ID', title:'كارنيهات العاملين', min:2, max:2,
-    shoot:'صورتين بس: واحدة لكل الكارنيهات من قدام، وواحدة لكل الكارنيهات من الظهر.',
+    shoot:'صورة للكارنيهات مجمعة من الوش وصورة للكارنيهات مجمعة من الظهر.',
     checks:[{id:'badges_clear', q:'كل الكارنيهات واضحة ومقروءة؟'}] },
 
   /* ---------- Kit ---------- */
@@ -117,7 +117,7 @@ var STEPS = [
   { id:'ppe_group', folder:'PPE', title:'صورة مجمعة للعدة', min:2, max:2,
     shoot:'صورتين لكل العدة: هارنس، حبال، كارابينر، أنكور، إلخ.' },
   { id:'ppe_tags', folder:'PPE', title:'صور المعايره', min:1, max:40,
-    shoot:'تصوير كل تاريخ معايره لوحدها ولازم التاريخ يبان.',
+    shoot:'تصوير تواريخ انتهاء العدة وإظهار تاريخ الانتهاء بوضوح في الصورة.',
     rule:'أي تاج مش مقروء = غير واضح، أعيد تصويره. التاج اللي EXP بتاعه قرب يخلص بيتكتب في المراجعة.',
     checks:[
       {id:'tags_ins', q:'كل تاج فيه تاريخ INS ظاهر؟'},
@@ -129,9 +129,9 @@ var STEPS = [
   { id:'toolbox', folder:'Risk', title:'TBT - صورة المحاضرة', min:1, max:1,
     shoot:'صورة المحاضرة (TBT) موضح بها الأشخاص بالموقع بكامل مهماتها الشخصية.' },
   { id:'tbt_paper', folder:'Risk', title:'TBT - صورة ورقة TBT', min:1, max:1,
-    shoot:'صورة ورقة ال TBT نفسها (الأسماء والتوقيعات) واضحة ومقروءة.' },
+    shoot:'ورقة TBT واضحة ومقروءة.' },
   { id:'driver_eval', folder:'Risk', title:'تقييم السواق', min:1, max:2,
-    shoot:'ورقة تقييم السواق متعلمة.' },
+    shoot:'ورقة تقييم السائق كاملة البنود.' },
   { id:'vehicle_check', folder:'Risk', title:'فحص العربية', min:1, max:2,
     shoot:'ورقة فحص العربية متعلمة.' },
   { id:'f100', folder:'Risk', title:'Check List', min:4, max:4,
@@ -151,14 +151,14 @@ var STEPS = [
 
   /* ---------- Work ---------- */
   { id:'wah', folder:'Work', title:'شغل على ارتفاعات', min:1, max:25,
-    shoot:'نقطتين تأمين، الدابل لانيارد أعلى من الفني، حبل النص مربوط، خوذة بدقن، جوانتي، وفرملة حبل لو Palm tree.',
+    shoot:'صور العمل على ارتفاعات في أوقات مختلفة مع إظهار التأمين الكامل للفني على البرج.',
     nowork:['لا يوجد عمل على ارتفاعات'],
     checks:[
       {id:'wah_lanyard', q:'الدابل لانيارد أعلى من الفني؟'},
       {id:'wah_ppe', q:'الخوذة بدقن والجوانتي موجودين؟'}
     ] },
   { id:'lifting', folder:'Work', title:'الرفع اليدوي', min:1, max:25,
-    shoot:'حبلين، الرفع والسيفتي منفصلين، سلينجة وفرملة، والناس بتشد الحبال بخوذة وجوانتي.',
+    shoot:'صور مراحل الرفع اليدوي مع إظهار وضوح التصبين وصور المساعدين بشد الحبل.',
     nowork:['لا يوجد عمل بالرفع اليدوي'],
     checks:[{id:'lift_two', q:'الرفع والسيفتي على حبلين منفصلين؟'}] },
   { id:'welding', folder:'Work', title:'العمل باللحامات أو الصاروخ', min:6, max:12,
@@ -735,7 +735,7 @@ function viewStart() {
       '<div class="issue bad" id="w_driver" style="display:none;margin-top:8px"></div>' +
       '<div class="issue bad" id="w_plate" style="display:none;margin-top:8px"></div>' +
     '</div>' +
-    '<div class="btn-row"><button type="button" class="btn" data-act="begin">ابدأ الباكدج</button></div>' +
+    '<div class="btn-row"><button type="button" class="btn" data-act="begin">ابدأ</button></div>' +
     (state.shots.length ? '<div class="btn-row"><button type="button" class="btn secondary" data-act="resume">كمّل الباكدج اللي شغال (' + state.shots.length + ' صورة)</button></div>' : '') +
     '<p class="sub" style="margin-top:16px">لو قفلت الصفحة أو الموبايل قفل، الصور اللي خدتها بتفضل محفوظة على التليفون وتقدر تكمل.</p>';
 }

@@ -514,13 +514,17 @@ function riskCounts() {
 function riskChoiceLabel(v) { var k = RISK_KEYS.indexOf(v); return k >= 0 ? RISK_CH[k] : '-'; }
 
 /* ---- خطوات الصور المربوطة بالتقييم ---- */
+var RISK_SHOOT = {
+  3: 'تصوير شهادات الونش ومعدات الرفع وصور للونش مع إظهار السيريال وصور معدات الرفع مع إظهار السيريال وتصوير مراحل العمل.',
+  4: 'تصوير شهادات الونش ومعدات الرفع وصور للونش مع إظهار السيريال وصور معدات الرفع مع إظهار السيريال وتصوير مراحل العمل.'
+};
 function riskBuildSteps() {
   RISK_ITEMS.forEach(function (it, i) {
     var id = riskItemStep(i);
     if (!id || RISK_LINK[i + 1]) return;
     if (STEPS.some(function (s) { return s.id === id; })) return;
     STEPS.push({ id: id, folder: 'RiskPhotos', title: 'تقييم المخاطر ' + (i + 1) + ' - ' + it.n, min: 1, max: 30, rk: i + 1,
-      shoot: 'صوّر بند «' + it.n + '» في الموقع. الصورة لازم توضح الشغل ده نفسه، مش صورة عامة.' });
+      shoot: RISK_SHOOT[i + 1] || ('صوّر بند «' + it.n + '» في الموقع. الصورة لازم توضح الشغل ده نفسه، مش صورة عامة.') });
   });
   RISK_LINK_STEPS();
 }
