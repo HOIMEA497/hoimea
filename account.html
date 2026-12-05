@@ -132,11 +132,11 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function cairo(iso) {
     if (!iso) return '-';
-    try { return new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch (e) { return String(iso).slice(0, 16); }
+    try { return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch (e) { return String(iso).slice(0, 16); }
   }
   function cairoShort(iso) {
     if (!iso) return 'لسه مفيش';
-    try { return new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short' }).format(new Date(iso)); } catch (e) { return String(iso).slice(0, 10); }
+    try { return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short' }).format(new Date(iso)); } catch (e) { return String(iso).slice(0, 10); }
   }
   function api(op, opt) {
     opt = opt || {};

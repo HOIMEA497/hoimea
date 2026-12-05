@@ -363,7 +363,7 @@
     $('kNotesNote').textContent = 'آخر 7 أيام · ' + todayReports + ' تقرير النهاردة';
 
     $('hsub').textContent = 'HOI MEA · ' + arDate(today) + ' · النهاردة: ' + todayReports + (todayReports === 1 ? ' تقرير' : ' تقارير');
-    $('lastAt').textContent = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    $('lastAt').textContent = new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
     show($('rosterBanner'), !roster.length && !DEMO);
 
     /* الجدول: اللي ما بعتش الأول */

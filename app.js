@@ -918,7 +918,7 @@ function outboxHtml() {
   var ob = state.outbox || [];
   if (!ob.length) return '';
   var rows = ob.map(function (it) {
-    var when = it.at ? new Date(it.at).toLocaleString('ar-EG') : '';
+    var when = it.at ? new Date(it.at).toLocaleString('ar-EG-u-nu-latn') : '';
     return '<div class="issue ' + (it.failed ? 'bad' : 'warn') + '" style="margin-top:10px">' +
       '<b>' + esc(it.site || 'تقرير') + (it.date ? ' — ' + esc(it.date) : '') + '</b>' +
       '<span>' + esc(when) + (it.blob ? ' · ' + fmtSize(it.blob.size) : '') + (it.tries ? ' · محاولات: ' + it.tries : '') + '</span>' +
@@ -946,7 +946,7 @@ function viewExport() {
       '<div class="btn-row"><button type="button" class="btn" style="font-size:17px" data-act="send-report"' +
       (state.sending ? ' disabled' : '') + '>ارسل التقرير وابدء باكدج جديد</button></div>' +
       (state.sending ? '<div class="issue"><b>بنبعت التقرير</b><span id="sendtxt">' + esc(state.sendMsg || 'بنجهّز التقرير...') + '</span><div class="progress" style="margin-top:8px"><i id="sendbar" style="width:' + (state.sendPct || 0) + '%"></i></div></div>' : '') +
-      (state.sentAt && !state.sending ? '<div class="issue ok"><b>اتبعث</b>تقرير الإكسل وصل في ' + esc(new Date(state.sentAt).toLocaleString('ar-EG')) + '</div>' : '') +
+      (state.sentAt && !state.sending ? '<div class="issue ok"><b>اتبعث</b>تقرير الإكسل وصل في ' + esc(new Date(state.sentAt).toLocaleString('ar-EG-u-nu-latn')) + '</div>' : '') +
       outboxHtml() +
       (state.sendErr && !state.sending ? '<div class="issue bad"><b>مش اتبعت</b>' + esc(state.sendErr) +
         '<button type="button" class="btn ghost" style="min-height:36px;margin-top:6px" data-act="send-report">جرّب تاني</button></div>' : '') +
