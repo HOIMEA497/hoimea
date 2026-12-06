@@ -134,7 +134,7 @@ var STEPS = [
     shoot:'ورقة تقييم السائق كاملة البنود.' },
   { id:'vehicle_check', folder:'Risk', title:'فحص العربية', min:1, max:2,
     shoot:'ورقة فحص السيارة كاملة البنود.' },
-  { id:'f100', folder:'Risk', title:'Check List', min:2, max:2,
+  { id:'f100', folder:'Risk', title:'Check List', min:2, max:2, form:true,
     shoot:'صورتين لورق التشيك ليست كاملين البنود واضحة ومقروءة.',
     rule:'أي بند Not Comply لازم يكون متشروح في ورق الريسك. جدول المخالفات لو فاضي مش مشكلة لو الشرح في الريسك.',
     checks:[
@@ -176,6 +176,8 @@ function officerVal() { return String((state.meta && state.meta.officer) || '').
 function officerNone() { return officerVal() === NO_OFFICER; }
 /* التشيك ليست بتظهر بس لما فيه مسؤول سلامة متسجل */
 function checklistOn() { var o = officerVal(); return !!o && o !== NO_OFFICER; }
+/* التشيك ليست فورم مستقل بعد خطة الطوارئ: مطلوبة على مستوى الباكدج لو فيه مسؤول سلامة */
+function ckComplete() { if (!checklistOn()) return true; var st = stepById(CHECKLIST_ID); return !st || stepDone(st); }
 function syncChecklistStep() {
   var at = -1, last = -1, i;
   for (i = 0; i < STEPS.length; i++) {
@@ -440,8 +442,9 @@ function shotsFor(id) {
 function countFor(id) { return shotsFor(id).length; }
 function skipFor(id) { return state.skip[id] || []; }
 function stepDone(st) { return countFor(st.id) >= st.min || skipFor(st.id).length > 0; }
-function missingSteps() { return STEPS.filter(function (st) { return !stepDone(st); }); }
-function doneSteps() { return STEPS.filter(stepDone).length; }
+function listSteps() { return STEPS.filter(function (st) { return !st.form; }); }
+function missingSteps() { return listSteps().filter(function (st) { return !stepDone(st); }); }
+function doneSteps() { return listSteps().filter(stepDone).length; }
 function todayISO() {
   var d = new Date();
   var m = String(d.getMonth() + 1).padStart(2, '0');
@@ -509,8 +512,11 @@ function lazyScreen(name, files, title, get) {
 
 function render() {
   syncChecklistStep();
-  if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !riskComplete()) { state.screen = 'risk'; toast('كمّل تقييم المخاطر الأول: كل البنود إجبارية'); }
-  if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !f99Complete()) { state.screen = 'f99'; toast('كمّل خطة الطوارئ F99 الأول: إلزامية'); }
+  if (['steps','step','export','report','ck'].indexOf(state.screen) >= 0 && !riskComplete()) { state.screen = 'risk'; toast('كمّل تقييم المخاطر الأول: كل البنود إجبارية'); }
+  if (['steps','step','export','report','ck'].indexOf(state.screen) >= 0 && !f99Complete()) { state.screen = 'f99'; toast('كمّل خطة الطوارئ F99 الأول: إلزامية'); }
+  /* بعد F99 على طول: التشيك ليست بتظهر لوحدها لو فيه مسؤول سلامة، ومتظهرش خالص لو «بدون مسؤول» */
+  if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !ckComplete()) { state.screen = 'ck'; }
+  if (state.screen === 'ck' && !checklistOn()) state.screen = 'steps';
   if (state.screen === 'start' && !_mxStartTried && mxNeedsSync()) { _mxStartTried = true; setTimeout(quietRefresh, 0); }
   var html = '';
   if (state.screen === 'home') html = viewHome();
@@ -520,6 +526,7 @@ function render() {
   else if (state.screen === 'risk') html = viewRisk();
   else if (state.screen === 'f99') html = viewF99();
   else if (state.screen === 'f99s') html = viewSketch();
+  else if (state.screen === 'ck') html = viewCk();
   else if (state.screen === 'steps') html = viewSteps();
   else if (state.screen === 'step') html = viewStep();
   else if (state.screen === 'export') html = viewExport();
@@ -555,7 +562,7 @@ function renderTop() {
   var tbk = document.getElementById('topback');
   if (tbk) tbk.style.display = ['start','risk','f99','f99s','steps','step','report','export','archive'].indexOf(state.screen) >= 0 ? '' : 'none';
   if (['home','matrix','ppe','start','risk','f99','f99s'].indexOf(state.screen) >= 0) { $topstat.textContent = ''; return; }
-  $topstat.innerHTML = '<span class="mono">' + n + '</span> صورة · <span class="mono">' + d + '/' + STEPS.length + '</span> خطوة';
+  $topstat.innerHTML = '<span class="mono">' + n + '</span> صورة · <span class="mono">' + d + '/' + listSteps().length + '</span> خطوة';
 }
 
 function renderTabs() {
@@ -774,8 +781,8 @@ function viewSteps() {
   var html = '';
   var miss = missingSteps().length;
   html += '<h1>الخطوات</h1>';
-  html += '<div class="progress"><i style="width:' + Math.round(doneSteps() / STEPS.length * 100) + '%"></i></div>';
-  html += '<p class="sub">' + doneSteps() + ' من ' + STEPS.length + ' خطوة خلصت' + (miss ? ' · ناقص ' + miss : ' · كله تمام') + '</p>';
+  html += '<div class="progress"><i style="width:' + Math.round(doneSteps() / listSteps().length * 100) + '%"></i></div>';
+  html += '<p class="sub">' + doneSteps() + ' من ' + listSteps().length + ' خطوة خلصت' + (miss ? ' · ناقص ' + miss : ' · كله تمام') + '</p>';
   if (!checklistOn()) {
     html += '<p class="sub" style="margin-top:-6px">' + (officerNone()
       ? 'خطوة التشيك ليست مستبعدة من الباكدج (مسؤول السلامة: ' + esc(NO_OFFICER) + ').'
@@ -784,7 +791,7 @@ function viewSteps() {
   html += '<div class="btn-row"><button type="button" class="btn secondary" data-act="open-risk">تقييم المخاطر</button></div><div class="btn-row"><button type="button" class="btn secondary" data-act="open-f99">خطة طوارئ الموقع F99</button></div>';
 
   FOLDERS.forEach(function (f) {
-    var steps = STEPS.filter(function (s) { return s.folder === f; });
+    var steps = STEPS.filter(function (s) { return s.folder === f && !s.form; });
     if (!steps.length) return;
     var c = steps.reduce(function (a, s) { return a + countFor(s.id); }, 0);
     html += '<div class="folder-head"><h2>' + f + '</h2><span class="fc">' + c + ' صورة</span></div>';
@@ -803,6 +810,19 @@ function viewSteps() {
   });
   html += '<div class="btn-row" style="margin-top:20px"><button type="button" class="btn" data-nav="export">جهّز الباكدج</button></div>';
   return html;
+}
+
+function viewCk() {
+  state.stepId = CHECKLIST_ID;
+  var st = stepById(CHECKLIST_ID);
+  if (!st) return '<p>جاري التحميل...</p>';
+  var h = viewStep();
+  h = h.replace(/<button type="button" class="btn ghost" data-nav="steps"[^>]*>[^<]*<\/button>/, '<button type="button" class="btn ghost" data-act="open-f99" style="min-height:44px;margin-bottom:10px">→ خطة الطوارئ F99</button>');
+  var ok = stepDone(st);
+  h = h.replace(/<button type="button" class="btn ghost" data-act="open-step"[^>]*>[^<]*<\/button>/,
+    ok ? '<button type="button" class="btn" data-act="ck-done">كمّل للخطوات ←</button>'
+       : '<button type="button" class="btn ghost" disabled>صوّر الصورتين الأول</button>');
+  return h;
 }
 
 function viewStep() {
@@ -885,7 +905,10 @@ function viewStep() {
 
 function nextStepId(id) {
   for (var i = 0; i < STEPS.length; i++) {
-    if (STEPS[i].id === id) return STEPS[Math.min(i + 1, STEPS.length - 1)].id;
+    if (STEPS[i].id === id) {
+      for (var j = i + 1; j < STEPS.length; j++) if (!STEPS[j].form) return STEPS[j].id;
+      return STEPS[i].id;
+    }
   }
   return STEPS[0].id;
 }
@@ -910,7 +933,7 @@ function viewReview() {
   var html = '<h1>المراجعة</h1>';
   html += '<div class="stat-grid">' +
     '<div class="stat"><div class="n">' + state.shots.length + '</div><div class="l">صورة</div></div>' +
-    '<div class="stat"><div class="n">' + doneSteps() + '/' + STEPS.length + '</div><div class="l">خطوة مكتملة</div></div>' +
+    '<div class="stat"><div class="n">' + doneSteps() + '/' + listSteps().length + '</div><div class="l">خطوة مكتملة</div></div>' +
     '</div>';
 
   if (!miss.length && !falseChecks.length && !unanswered.length) {
@@ -1087,6 +1110,7 @@ function bindEvents() {
       startCapture(rsid);
     }
     else if (act === 'print-share') { doPrintShare(); }
+    else if (act === 'ck-done') { state.screen = 'steps'; render(); }
     else if (act === 'no-officer') {
       state.meta.officer = NO_OFFICER;
       persistKV();
@@ -2131,6 +2155,7 @@ window.__camError = function (msg) {
 /* زر الرجوع في تطبيق أندرويد */
 window.__appBack = function () {
   if (state.preview || state.reject) { revokePreviewUrl(); state.preview = null; state.reject = null; render(); return true; }
+  if (state.screen === 'ck') { state.screen = 'f99'; render(); return true; }
   if (state.screen === 'step') { state.screen = 'steps'; render(); return true; }
   if (state.screen === 'archive') { state.screen = 'export'; render(); return true; }
   if (state.screen !== 'home') { state.screen = 'home'; render(); return true; }

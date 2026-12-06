@@ -266,7 +266,7 @@ function buildReportText() {
   L.push('ملخص');
   L.push('----');
   L.push('عدد الصور: ' + state.shots.length);
-  L.push('خطوات مكتملة: ' + doneSteps() + ' من ' + STEPS.length);
+  L.push('خطوات مكتملة: ' + doneSteps() + ' من ' + listSteps().length);
   L.push('خطوات ناقصة: ' + missingSteps().length);
   L.push('');
   L.push('حالة كل خطوة');
