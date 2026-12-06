@@ -222,7 +222,7 @@ function ckSet(k, v) {
 function viewCk() {
   var ck = ckEnsure(), all = ckAll();
   var done = all.filter(function (x) { return ck.a[x.k]; }).length;
-  var h = '<button type="button" class="btn ghost" data-act="open-f99" style="min-height:44px;margin-bottom:10px">→ خطة الطوارئ F99</button>';
+  var h = resetBtnHtml() + '<button type="button" class="btn ghost" data-act="open-f99" style="min-height:44px;margin-bottom:10px">→ خطة الطوارئ F99</button>';
   h += '<h1>Safety Checklist</h1><p class="sub">HOI-QHS-F100 · كل البنود إجبارية · التعليق إجباري مع «غير مطابقة»</p>';
   h += '<div class="progress"><i style="width:' + Math.round(done / all.length * 100) + '%"></i></div>';
   h += '<p class="sub">' + done + ' من ' + all.length + ' بند اتجاوب</p>';
@@ -381,33 +381,51 @@ function shotThumbs(stepId) {
   });
   return h + '</div>';
 }
+function tbtPkgPeople() {
+  /* القايمة المقفولة: المهندس أو التيم ليدر + مسؤول السلامة المتختارين في الباكدج */
+  var m = state.meta, out = [];
+  [m.engineer, m.officer].forEach(function (n) {
+    n = String(n || '').trim();
+    if (n && n !== NO_OFFICER && out.indexOf(n) < 0) out.push(n);
+  });
+  return out;
+}
+function tbtAttendeePeople() {
+  /* الحاضرين: المهندس أو التيم ليدر + أسماء الفريق الموجودة بالموقع */
+  var m = state.meta, out = [];
+  var add = function (n) { n = String(n || '').trim(); if (n && out.indexOf(n) < 0) out.push(n); };
+  add(m.engineer);
+  teamList().forEach(add);
+  return out;
+}
 function viewTbt() {
   var t = tbtEnsure(), m = tbtMissing(), pics = shotsFor(TBT_PIC_STEP).length;
-  var names = teamList();
-  var h = formHead('open-ck', 'Safety Checklist', 'محاضرة السلامة والحاضرين', '');
-  var people = [];
-  try {
-    people = mxEngineers(state.meta.contractor || '', mxDept(state.meta.section)).concat(mxTeamList(state.meta.contractor || '', mxDept(state.meta.section))).concat(mxSafetyList());
-  } catch (e) { people = []; }
+  var h = resetBtnHtml() + formHead('open-ck', 'Safety Checklist', 'محاضرة السلامة والحاضرين', '');
+  var people = tbtPkgPeople();
   if (t.incharge && people.indexOf(t.incharge) < 0) people = [t.incharge].concat(people);
-  people = people.filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+  function opts(list, cur) {
+    return '<option value="">اختار الاسم</option>' + list.map(function (n) {
+      return '<option value="' + esc(n) + '"' + (cur === n ? ' selected' : '') + '>' + esc(n) + '</option>';
+    }).join('');
+  }
   h += '<div class="card"><div class="field"><label>رقم الموقع</label><input value="' + esc(state.meta.siteName || t.site) + '" readonly></div>' +
     '<div class="field"><label>التاريخ</label><input value="' + esc(state.meta.date || t.date) + '" readonly></div>' +
     '<div class="field"><label>الوقت</label><input data-tbtf="time" value="' + esc(t.time) + '" placeholder="10:30"></div>' +
-    '<div class="field"><label>الشخص المسؤول</label><input data-tbtf="incharge" list="tbtpeople" value="' + esc(t.incharge) + '" placeholder="اختار أو اكتب اسم"></div>' +
-    '<datalist id="tbtpeople">' + people.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist></div>';
+    '<div class="field"><label>الشخص المسؤول</label><select data-tbtf="incharge">' + opts(people, t.incharge) + '</select></div></div>';
   h += '<h2 style="margin:18px 0 4px">Attendance Persons / الحاضرين</h2>';
-  h += '<datalist id="tbtnames">' + names.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
-  var allNames = people.concat(teamList()).filter(function (v, i, arr) { return v && arr.indexOf(v) === i; });
+  var attList = tbtAttendeePeople();
+  var used = t.att.map(function (a) { return String(a.n || '').trim(); });
   t.att.forEach(function (a, i) {
     var auto = mxNid(a.n);
     var nid = a.id || auto;
+    var own = String(a.n || '').trim();
+    var mine = attList.filter(function (n) { return n === own || used.indexOf(n) < 0 || used.indexOf(n) === i; });
+    if (own && mine.indexOf(own) < 0) mine = [own].concat(mine);
     h += '<div class="card" style="padding:10px"><div class="rhd"><b>حاضر ' + (i + 1) + '</b>' +
       (t.att.length > 1 ? '<button type="button" class="btn ghost" data-act="tbt-del" data-i="' + i + '" style="min-height:32px;padding:2px 10px">حذف</button>' : '') + '</div>' +
-      '<div class="field"><label>الاسم</label><input data-att="' + i + ':n" list="tbtall" value="' + esc(a.n) + '" placeholder="اختار أو اكتب اسم"></div>' +
+      '<div class="field"><label>الاسم</label><select data-att="' + i + ':n">' + opts(mine, own) + '</select></div>' +
       '<div class="field"><label>بطاقة الرقم القومي</label><input data-att="' + i + ':id" value="' + esc(nid) + '" inputmode="numeric" placeholder="14 رقم"' + (auto ? ' readonly' : '') + '></div></div>';
   });
-  h += '<datalist id="tbtall">' + allNames.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
   h += '<div class="btn-row"><button type="button" class="btn secondary" data-act="tbt-add">+ أضف حاضر</button></div>';
   h += '<div class="card" style="margin-top:12px"><div class="field"><label>الموضوع</label><textarea data-tbtf="subj" placeholder="موضوع المحاضرة">' + esc(t.subj) + '</textarea></div>' +
     '<div class="field"><label>التعليقات</label><textarea data-tbtf="comments" placeholder="تعليقات">' + esc(t.comments) + '</textarea></div></div>';
@@ -419,7 +437,7 @@ function viewTbt() {
 }
 function viewDrv() {
   var d = drvEnsure(), m = drvMissing();
-  var h = formHead('open-tbt', 'Toolbox Talk', 'Driver Safety &amp; Quality Evaluation', 'HOI-QHS-F100 · تقييم سلامة وجودة السائق · التعليق إجباري مع «لا»');
+  var h = resetBtnHtml() + formHead('open-tbt', 'Toolbox Talk', 'Driver Safety &amp; Quality Evaluation', 'HOI-QHS-F100 · تقييم سلامة وجودة السائق · التعليق إجباري مع «لا»');
   h += '<p class="sub">' + (m.length ? 'ناقص ' + m.length + ': ' + m.slice(0, 3).join(' · ') : 'الفورمة مكتملة') + '</p>';
   h += '<div class="card"><div class="field"><label>اسم السائق</label><input data-drvf="name" value="' + esc(d.name) + '"></div>' +
     '<div class="field"><label>التاريخ</label><input data-drvf="date" value="' + esc(d.date) + '" placeholder="YYYY-MM-DD"></div>' +
@@ -433,7 +451,7 @@ function viewDrv() {
 }
 function viewVeh() {
   var v = vehEnsure(), m = vehMissing();
-  var h = formHead('open-drv', 'تقييم السائق', 'Vehicle Daily Check-up', 'HOI-QHS-F100 · فحص السيارة اليومي · الملاحظة إجبارية مع «لا»');
+  var h = resetBtnHtml() + formHead('open-drv', 'تقييم السائق', 'Vehicle Daily Check-up', 'HOI-QHS-F100 · فحص السيارة اليومي · الملاحظة إجبارية مع «لا»');
   h += '<p class="sub">' + (m.length ? 'ناقص ' + m.length + ': ' + m.slice(0, 3).join(' · ') : 'الفورمة مكتملة') + '</p>';
   h += '<div class="card"><div class="field"><label>اسم السائق</label><input data-vehf="name" value="' + esc(v.name) + '"></div>' +
     '<div class="field"><label>التاريخ</label><input data-vehf="date" value="' + esc(v.date) + '" placeholder="YYYY-MM-DD"></div>' +
@@ -1203,7 +1221,7 @@ function viewStart() {
 function viewSteps() {
   var html = '';
   var miss = missingSteps().length;
-  html += '<h1>الخطوات</h1>';
+  html += resetBtnHtml() + '<h1>الخطوات</h1>';
   if (isApprover()) {
     var _an = (state.appr && state.appr.list) ? state.appr.list.length : 0;
     html += '<div class="btn-row"><button type="button" class="btn ghost" data-act="open-appr" style="min-height:40px">🔔 اعتماد الشغل' + (_an ? ' · ' + _an : '') + '</button></div>';
@@ -1512,6 +1530,7 @@ function bindEvents() {
       }
     }
     else if (act === 'reset') { doReset(); }
+    else if (act === 'reset-all') { resetAll(); }
     else if (act === 'check-set') {
       var sid = t.getAttribute('data-step');
       var cid = t.getAttribute('data-check');
@@ -1721,7 +1740,18 @@ document.addEventListener('input', function (e) {
   var _tb2 = el.getAttribute('data-tbtf');
   if (_tb2) { tbtEnsure()[_tb2] = el.value; clearTimeout(tbtEnsure._t); tbtEnsure._t = setTimeout(persistKV, 500); return; }
   var _at2 = el.getAttribute('data-att');
-  if (_at2) { var _pp = _at2.split(':'); var _tt2 = tbtEnsure(); if (_tt2.att[+_pp[0]]) { _tt2.att[+_pp[0]][_pp[1]] = el.value; if (_pp[1] === 'n') { var _au = mxNid(el.value); if (_au) _tt2.att[+_pp[0]].id = _au; } clearTimeout(tbtEnsure._a); tbtEnsure._a = setTimeout(persistKV, 500); } return; }
+  if (_at2) {
+    var _pp = _at2.split(':'); var _tt2 = tbtEnsure();
+    if (_tt2.att[+_pp[0]]) {
+      _tt2.att[+_pp[0]][_pp[1]] = el.value;
+      clearTimeout(tbtEnsure._a); tbtEnsure._a = setTimeout(persistKV, 500);
+      if (_pp[1] === 'n') {
+        _tt2.att[+_pp[0]].id = mxNid(el.value) || '';
+        var _y2 = window.pageYOffset; render(); window.scrollTo(0, _y2);
+      }
+    }
+    return;
+  }
   var _df2 = el.getAttribute('data-drvf');
   if (_df2) { drvEnsure()[_df2] = el.value; clearTimeout(drvEnsure._t); drvEnsure._t = setTimeout(persistKV, 500); return; }
   var _dc2 = el.getAttribute('data-drvc');
@@ -1928,6 +1958,30 @@ async function doReset() {
   doReset._armed = true;
   toast('دوس تاني عشان تمسح كل حاجة فعلاً');
   setTimeout(function () { doReset._armed = false; }, 4000);
+}
+
+/* «ابدء من جديد»: يمسح المراحل والصور المحلية بس، ومش بيلمس أي حاجة على السيرفر */
+function resetBtnHtml() {
+  return '<div class="btn-row" style="margin:0 0 10px"><button type="button" class="btn danger" data-act="reset-all" style="min-height:42px">↺ ابدء من جديد</button></div>';
+}
+async function resetAll() {
+  if (!window.confirm('هتمسح كل المراحل والصور المحلية وترجع لبيانات الموقع. اللي اترفع على السيرفر مش هيتأثر. تكمل؟')) return;
+  state.shots.forEach(function (s) { if (s.url) URL.revokeObjectURL(s.url); });
+  state.shots = [];
+  state.checks = {}; state.notes = {}; state.skip = {}; state.globalNote = '';
+  state.risk = riskNew(); riskSyncSteps();
+  state.preview = null; state.reject = null;
+  state.meta = { siteName:'', siteCode:'', type:'RT', section:'Civil', date:todayISO(), engineer:'', team:'', officer:'', driver:'', plate:'', gov:'', activity:'', contractor:'' };
+  exportState = { busy:false, blob:null, name:'', err:'' };
+  state.uploaded = false; state.sentAt = 0; state.sending = false; state.sendErr = '';
+  pkgState = { id: newPkgId(), shotIds: [] };
+  if (db) { try { await idbClear('shots'); } catch (e) {} }
+  await persistKV();
+  persistPkg();
+  state.screen = 'start';
+  render();
+  window.scrollTo(0, 0);
+  toast('اتمسح كله - ابدأ باكدج جديد');
 }
 
 /* ---------------- ZIP ---------------- */
@@ -3058,4 +3112,12 @@ function viewPPE() {
 document.addEventListener('input', function () {
   var sc = state.screen;
   if (sc === 'start' || FORM_SCREENS.indexOf(sc) >= 0) pendEditsMark();
+}, true);
+
+/* الـselect بيفتح الاختيار بـinput في المتصفحات الحديثة، وبنمرر change لنفس المسار للأمان */
+document.addEventListener('change', function (e) {
+  var el = e.target;
+  if (el && el.tagName === 'SELECT' && (el.getAttribute('data-att') || el.getAttribute('data-tbtf'))) {
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
 }, true);

@@ -353,15 +353,43 @@ var ReportPdf = (function () {
     need(60);
     bar(state.g, state.y, 22, 'تقييم المخاطر (HOI-QHS-F99)');
     state.y += 22;
-    var lines = riskTextLines();
-    for (var i = 0; i < lines.length; i++) {
-      var ls = wrap(state.g, lines[i], CW - 12, 8.5);
+    var sumLine = riskTextLines()[0];
+    var sl = wrap(state.g, sumLine, CW - 12, 8.5);
+    need(sl.length * 11 + 6);
+    box(state.g, M, state.y, CW, sl.length * 11 + 6, LABELBG, BORDER);
+    sl.forEach(function (l, k) { text(state.g, l, M + CW - 6, state.y + 8 + k * 11, 8.5, TEXT, 'right', true); });
+    state.y += sl.length * 11 + 6;
+
+    /* جدول بنفس أعمدة فورمة HOI-QHS-F99 */
+    var RFR = [0.19, 0.15, 0.29, 0.07, 0.09, 0.09, 0.12];
+    function rrow(cells, isHead) {
+      var ws = RFR.map(function (f) { return CW * f; });
+      var wraps = cells.map(function (t, i) {
+        var out = [];
+        String(t == null ? '' : t).split('\n').forEach(function (ln) { wrap(state.g, ln, ws[i] - 6, 7).forEach(function (l) { out.push(l); }); });
+        return out.length ? out : [''];
+      });
+      var maxL = 1; wraps.forEach(function (w) { if (w.length > maxL) maxL = w.length; });
+      var hh = Math.max(maxL * 9 + 6, 18);
+      if (state.y + hh > H - M) { nextPage(); }
+      var x = M + CW;
+      for (var i2 = 0; i2 < cells.length; i2++) {
+        box(state.g, x - ws[i2], state.y, ws[i2], hh, isHead ? LABELBG : '#FFFFFF', BORDER);
+        wraps[i2].forEach(function (l, k) { text(state.g, l, x - 4, state.y + 6 + k * 9, 7, TEXT, 'right', isHead); });
+        x -= ws[i2];
+      }
+      state.y += hh;
+    }
+    rrow(riskFormHead(), true);
+    riskFormRows().forEach(function (r) { rrow(r, false); });
+    riskExtraLines().concat(riskTailLines()).forEach(function (l) {
+      var ls = wrap(state.g, l, CW - 12, 8.5);
       need(ls.length * 11 + 6);
       var h = ls.length * 11 + 6;
-      box(state.g, M, state.y, CW, h, i === 0 ? LABELBG : '#FFFFFF', BORDER);
-      ls.forEach(function (l, k) { text(state.g, l, M + CW - 6, state.y + 8 + k * 11, 8.5, TEXT, 'right', i === 0); });
+      box(state.g, M, state.y, CW, h, '#FFFFFF', BORDER);
+      ls.forEach(function (l2, k) { text(state.g, l2, M + CW - 6, state.y + 8 + k * 11, 8.5, TEXT, 'right'); });
       state.y += h;
-    }
+    });
     nextPage();
     bar(state.g, state.y, 22, 'خطة طوارئ الموقع (F99)');
     state.y += 22;

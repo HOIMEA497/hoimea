@@ -636,7 +636,7 @@ function viewRisk() {
   var r = riskEnsure();
   var cnt = riskCounts();
   var done = RISK_ITEMS.length - cnt.none;
-  var h = '<h1>تقييم المخاطر</h1><p class="sub">HOI-QHS-F99 · كل البنود إجبارية</p>';
+  var h = (typeof resetBtnHtml === 'function' ? resetBtnHtml() : '') + '<h1>تقييم المخاطر</h1><p class="sub">HOI-QHS-F99 · كل البنود إجبارية</p>';
   /* المصفوفة أول حاجة */
   h += '<div class="rmx"><div class="rmx-t">مصفوفة تقييم المخاطر</div><table>';
   h += '<tr><th>تصنيف المخاطر</th><th>الاجراء</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr>';
@@ -727,7 +727,7 @@ function viewF99() {
     return '<div class="field"><label>' + l + '</label><select data-f99="' + key + '"><option value="">اختار الاسم</option>' +
       ps.map(function (n) { return '<option value="' + esc(n) + '"' + (f[key] === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></div>';
   }
-  var h = '<h1>خطة طوارئ الموقع</h1><p class="sub">HOI-QHS-F99 · إلزامية قبل الخطوات · الأرقام والبيانات الأساسية بتتعبى لوحدها</p>';
+  var h = (typeof resetBtnHtml === 'function' ? resetBtnHtml() : '') + '<h1>خطة طوارئ الموقع</h1><p class="sub">HOI-QHS-F99 · إلزامية قبل الخطوات · الأرقام والبيانات الأساسية بتتعبى لوحدها</p>';
   h += '<div class="card f99">' +
     ro('رقم الموقع', m.siteName) + ro('التاريخ', fmtDate(m.date || todayISO())) +
     ro('اسم المشروع', F99_FIXED.project) + ro('اسم المسؤول', m.engineer) +
@@ -875,6 +875,33 @@ function riskAfterRender() {
 }
 
 /* ---- نص للتقارير ---- */
+/* سطور قسم المخاطر اللي بعد الجدول (إجراءات تصحيحية) */
+function riskExtraLines() {
+  var r = riskEnsure(), L = [];
+  r.extra.forEach(function (e, k) {
+    if (e && String(e.h || '').trim()) L.push('إجراء تصحيحي ' + (k + 1) + ': ' + String(e.h).trim() + (String(e.c || '').trim() ? ' | التحكم: ' + String(e.c).trim() : '') + ' · صور: ' + countFor('rkx' + (k + 1)));
+  });
+  return L;
+}
+/* باقي أقسام التقرير (تشيك ليست، TBT، سائق، سيارة، اعتماد) */
+function riskTailLines() {
+  return ckTextLines().concat(tbtTextLines()).concat(drvTextLines()).concat(vehTextLines()).concat(apprTextLines());
+}
+/* صفوف جدول تقييم المخاطر بنفس أعمدة فورمة HOI-QHS-F99 */
+function riskFormRows() {
+  return RISK_ITEMS.map(function (it, i) {
+    return [
+      (i + 1) + '. ' + it.n + (it.h && it.h.length ? '\n' + it.h.join(' / ') : ''),
+      it.e || '-',
+      (it.c || []).join('\n') || '-',
+      String(it.i[0]), String(it.i[1]), String(it.i[2]),
+      riskChoiceLabel(riskAnswer(i))
+    ];
+  });
+}
+function riskFormHead() {
+  return ['الخطر', 'من المعرض للخطر', 'التحكم فى المخاطر', 'الشدة', 'الاحتمالية', 'التقييم', 'مطابق / غير مطابق'];
+}
 function riskTextLines() {
   var r = riskEnsure(), L = [];
   var c = riskCounts();
@@ -885,10 +912,8 @@ function riskTextLines() {
     var extra = (v === 'na' || !sid) ? '' : (' · صور: ' + countFor(sid) + ' (' + stepById(sid).title + ')');
     L.push((i + 1) + '. ' + it.n + ' [' + it.h.join(' / ') + '] -> ' + riskChoiceLabel(v) + extra);
   });
-  r.extra.forEach(function (e, k) {
-    if (e && String(e.h || '').trim()) L.push('إجراء تصحيحي ' + (k + 1) + ': ' + String(e.h).trim() + (String(e.c || '').trim() ? ' | التحكم: ' + String(e.c).trim() : '') + ' · صور: ' + countFor('rkx' + (k + 1)));
-  });
-  return L.concat(ckTextLines()).concat(tbtTextLines()).concat(drvTextLines()).concat(vehTextLines()).concat(apprTextLines());
+  riskExtraLines().forEach(function (l) { L.push(l); });
+  return L.concat(riskTailLines());
 }
 function f99Lines() {
   var f = riskEnsure().f99, m = state.meta;

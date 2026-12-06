@@ -84,7 +84,11 @@ var XLSXBuilder = (function () {
   function build(opts) {
     var rows = opts.rows || [];
     var images = opts.images || [];
-    var ncol = (opts.cols || []).length || 6;
+    var MUL = opts.mul || 1;
+    var LW = opts.cols || [];
+    var XW = [];
+    for (var mi = 0; mi < LW.length; mi++) for (var mj = 0; mj < MUL; mj++) XW.push(LW[mi]);
+    var ncol = XW.length || 6;
     var merges = [];
     var sheetRows = [];
     /* جدول النصوص المشترك (sharedStrings) زي ملفات إكسل العادية، عشان كل القارئات تفتحه */
@@ -105,7 +109,7 @@ var XLSXBuilder = (function () {
       (r.cells || []).forEach(function (cell) {
         if (cell === null || cell === undefined) { ci++; return; }
         var obj = (typeof cell === 'object') ? cell : { v: cell };
-        var span = obj.span && obj.span > 1 ? obj.span : 1;
+        var span = obj.raw ? (obj.span || 1) : ((obj.span && obj.span > 1 ? obj.span : 1) * MUL);
         var st = obj.s ? ' s="' + obj.s + '"' : '';
         var val = obj.v;
         if (val !== null && val !== undefined && val !== '') {
@@ -132,16 +136,17 @@ var XLSXBuilder = (function () {
       images.forEach(function (im, i) {
         var id = i + 1;
         /* twoCellAnchor زي ما إكسل بيكتب الصور بنفسه */
-        var cw = function (c) { return Math.round(((opts.cols[c] || 8.43) * 7 + 5) * 9525); };
+        var cw = function (c) { return Math.round(((XW[c] || 8.43) * 7 + 5) * 9525); };
         var rh = function (r) { var pt = (rows[r] && rows[r].h) || 18; return Math.round(pt * 96 / 72 * 9525); };
-        var toCol = im.col, toColOff = (im.colOff || 0) + im.cx, guard = 0;
+        var fromCol = im.col * MUL;
+        var toCol = fromCol, toColOff = (im.colOff || 0) + im.cx, guard = 0;
         while (toCol < ncol && toColOff > cw(toCol) && guard++ < 200) { toColOff -= cw(toCol); toCol++; }
         if (toCol >= ncol) { toCol = ncol - 1; toColOff = Math.max(0, cw(ncol - 1) - 1); }
         var toRow = im.row, toRowOff = (im.rowOff || 0) + im.cy, guard2 = 0;
         while (toRow < rows.length && toRowOff > rh(toRow) && guard2++ < 5000) { toRowOff -= rh(toRow); toRow++; }
         if (toRow >= rows.length) { toRow = Math.max(0, rows.length - 1); toRowOff = Math.max(0, rh(toRow) - 1); }
         anchors += '<xdr:twoCellAnchor editAs="oneCell">' +
-          '<xdr:from><xdr:col>' + im.col + '</xdr:col><xdr:colOff>' + (im.colOff || 0) + '</xdr:colOff>' +
+          '<xdr:from><xdr:col>' + fromCol + '</xdr:col><xdr:colOff>' + (im.colOff || 0) + '</xdr:colOff>' +
           '<xdr:row>' + im.row + '</xdr:row><xdr:rowOff>' + (im.rowOff || 0) + '</xdr:rowOff></xdr:from>' +
           '<xdr:to><xdr:col>' + toCol + '</xdr:col><xdr:colOff>' + Math.round(toColOff) + '</xdr:colOff>' +
           '<xdr:row>' + toRow + '</xdr:row><xdr:rowOff>' + Math.round(toRowOff) + '</xdr:rowOff></xdr:to>' +
@@ -161,7 +166,7 @@ var XLSXBuilder = (function () {
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + drawingRels + '</Relationships>';
     }
 
-    var colsXml = (opts.cols || []).map(function (w, i) {
+    var colsXml = XW.map(function (w, i) {
       return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>';
     }).join('');
 
@@ -356,7 +361,24 @@ async function buildReportXlsx() {
 
   /* ---- تقييم المخاطر HOI-QHS-F99 ---- */
   bar('تقييم المخاطر (HOI-QHS-F99)');
-  riskTextLines().forEach(function (l, ix) { line(l, ix === 0 ? 3 : 4); });
+  riskTextLines().slice(0, 1).forEach(function (l) { line(l, 3); });
+  /* الجدول بنفس أعمدة الفورمة: الخطر | من المعرض للخطر | التحكم فى المخاطر | الشدة | الاحتمالية | التقييم | مطابق/غير مطابق */
+  var RSPAN = [3, 2, 3, 1, 1, 1, 1];
+  function riskRowH(cells) {
+    var lines = 1;
+    cells.forEach(function (t, i) {
+      var w = Math.max(4, RSPAN[i] * 9.5 - 1), n = 0;
+      String(t == null ? '' : t).split('\n').forEach(function (ln) { n += Math.max(1, Math.ceil(ln.length / w)); });
+      if (n > lines) lines = n;
+    });
+    return Math.max(20, lines * 13 + 6);
+  }
+  pushRow(26, riskFormHead().map(function (t, i) { return { v: t, s: 3, span: RSPAN[i], raw: true }; }));
+  riskFormRows().forEach(function (r) {
+    pushRow(riskRowH(r), r.map(function (t, i) { return { v: t, s: 4, span: RSPAN[i], raw: true }; }));
+  });
+  riskExtraLines().forEach(function (l) { line(l, 7); });
+  riskTailLines().forEach(function (l) { line(l, 4); });
   pushRow(6, []);
   bar('خطة طوارئ الموقع (F99)');
   f99Lines().forEach(function (l) {
@@ -492,7 +514,7 @@ async function buildReportXlsx() {
   pushRow(34, [{ v: 'الصور الأصلية محفوظة زي ما الكاميرا طلعتها من غير أي تعديل ولا قص ولا ضغط في فولدر _Original، ' +
     'وكل صورة في الفولدرات عليها ختم التاريخ والساعة بس. بصمة sha256 لكل صورة في INDEX.txt.', s: 8, span: NCOL }]);
 
-  return await XLSXBuilder.build({ cols: COLS, rows: rows, images: images, breaks: breaks, tab: 'التقرير' });
+  return await XLSXBuilder.build({ cols: COLS, mul: 2, rows: rows, images: images, breaks: breaks, tab: 'التقرير' });
 }
 
 async function doExcelShare() {
