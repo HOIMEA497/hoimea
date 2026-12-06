@@ -502,12 +502,14 @@ function render() {
   else if (state.screen === 'archive') html = viewArchive();
   else if (state.screen === 'track') html = lazyScreen('track', ['lib/leaflet.css', 'lib/leaflet.js', 'track.js'], 'HOI Live Location', function () { return window.TRACK ? window.TRACK.html() : ''; });
   else if (state.screen === 'sites') html = lazyScreen('sites', ['lib/leaflet.css', 'lib/leaflet.js', 'sites.js'], 'Sites Location', function () { return window.SITES ? window.SITES.html() : ''; });
+  else if (state.screen === 'awareness') html = lazyScreen('awareness', ['awareness.js'], 'HOI Awareness', function () { return window.AWARENESS ? window.AWARENESS.html() : ''; });
   if (state.storage === 'memory' && state.screen !== 'home') {
     html = '<div class="issue bad" style="margin:8px 0"><b>التخزين المؤقت بس</b>الصور هتضيع لو قفلت التطبيق. متقفلش التطبيق قبل ما تجهّز الباكدج.</div>' + html;
   }
   $app.innerHTML = html;
   if (window.TRACK) { if (state.screen === 'track') window.TRACK.mount(); else window.TRACK.leave(); }
   if (window.SITES) { if (state.screen === 'sites') window.SITES.mount(); else window.SITES.leave(); }
+  if (window.AWARENESS) { if (state.screen === 'awareness') window.AWARENESS.mount(); else window.AWARENESS.leave(); }
   $overlay.innerHTML = overlayHtml();
   if (state.screen === 'step') {
     $cam.setAttribute('data-step', state.stepId);
@@ -2240,6 +2242,10 @@ function viewHome() {
     '<span class="tile-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14 0 18M12 3c-3 3.5-3 14 0 18"/></svg></span>' +
     '<span class="tile-t">Sites Location</span>' +
     '<span class="tile-s">جميع أماكن المواقع</span></button>';
+  h += '<button type="button" class="tile" data-nav="awareness">' +
+    '<span class="tile-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.2l5 2.8-5 2.8z"/></svg></span>' +
+    '<span class="tile-t">HOI Awareness</span>' +
+    '<span class="tile-s">فيديوهات التوعية</span></button>';
   h += '</div>';
   return h;
 }

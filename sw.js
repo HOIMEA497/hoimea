@@ -1,4 +1,4 @@
-var CACHE = 'hoi-safety-v77';
+var CACHE = 'hoi-safety-v78';
 var ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,8 @@ var ASSETS = [
   './styles.css',
   './track.js',
   './sites.js',
+  './awareness.js',
+  './awareness.json',
   './lib/leaflet.js',
   './lib/leaflet.css',
   './auth.js',
@@ -48,6 +50,18 @@ self.addEventListener('fetch', function (e) {
   // server calls (data + packages) always go to the network; the app keeps its
   // own offline copy in IndexedDB
   if (url.origin !== self.location.origin) return;
+
+  // قائمة فيديوهات التوعية بتتحدث من غير نسخة جديدة: شبكة الأول وبعدين الكاش
+  if (/\/awareness\.json$/.test(url.pathname)) {
+    e.respondWith(
+      fetch(e.request).then(function (resp) {
+        var copy = resp.clone();
+        caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
+        return resp;
+      }).catch(function () { return caches.match(e.request); })
+    );
+    return;
+  }
 
   // the admin page is network first, so a republished admin.html shows up
   // immediately even on a phone that has an old copy cached

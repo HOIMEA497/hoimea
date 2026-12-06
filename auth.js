@@ -2,11 +2,11 @@
    بيتحمّل قبل app.js: بيقفل الشاشة بشاشة دخول، وبعد ما الحساب يتأكد بيحمّل باقي التطبيق. */
 (function () {
   var FN = 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task';
-  var V = '77';
+  var V = '78';
   var K = { t: 'hoimea.token', r: 'hoimea.role', n: 'hoimea.name', u: 'hoimea.username' };
   var S = { token: '', role: '', name: '', username: '' };
   var ROLE_AR = { owner: 'مالك التطبيق', admin: 'أدمن', safety: 'مسؤول سلامة', field: 'ميداني' };
-  var FIELD_OK = { home: 1, matrix: 1, ppe: 1, 'report-flow': 1, sites: 1, steps: 1, report: 1, export: 1, archive: 1 };
+  var FIELD_OK = { home: 1, matrix: 1, ppe: 1, 'report-flow': 1, sites: 1, steps: 1, report: 1, export: 1, archive: 1, awareness: 1 };
 
   function ls(k, v) {
     try {

@@ -357,3 +357,18 @@ p{margin:6px 0}
 @keyframes tk-spin{to{transform:rotate(360deg)}}
 .st-meta{display:block;font-size:12px;color:#5b6b78;margin-top:2px}
 .st-team{display:inline-block;margin-top:8px;font-size:12px;color:#0a4a2f;background:#e3f4e8;border:1px solid #c4e0d2;border-radius:999px;padding:2px 10px}
+
+/* ---------- HOI Awareness (قسم الفيديوهات) ---------- */
+.aw-list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.aw-row{display:flex;gap:12px;align-items:center;width:100%;text-align:right;background:#fff;border:1px solid #e3e9ef;border-radius:14px;padding:10px;font:inherit;color:#12233a;cursor:pointer;-webkit-appearance:none;appearance:none}
+.aw-row.on{border-color:#0b5fa5;box-shadow:0 0 0 2px rgba(11,95,165,.14)}
+.aw-thumb{position:relative;flex:0 0 104px;width:104px;height:64px;border-radius:10px;background:#0b3a63 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:#fff;overflow:hidden}
+.aw-thumb::after{content:"";position:absolute;inset:0;background:rgba(4,32,60,.28)}
+.aw-play{position:relative;z-index:1;font-size:15px;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.92);color:#0b5fa5;display:flex;align-items:center;justify-content:center;padding-right:2px}
+.aw-meta{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.aw-meta b{font-size:15px;line-height:1.35;font-weight:700}
+.aw-meta .sub{margin:0;font-size:12.5px;line-height:1.4;color:#5a6b7c}
+.aw-badge{align-self:flex-start;font-size:11px;color:#0b5fa5;background:#e8f1f9;border-radius:6px;padding:2px 7px;margin-top:2px}
+.aw-player{position:relative;background:#000;border-radius:14px;overflow:hidden;margin-bottom:12px;box-shadow:0 6px 18px rgba(6,32,60,.18)}
+.aw-player iframe,.aw-player video{display:block;width:100%;aspect-ratio:16/9;height:auto;border:0;background:#000;object-fit:contain}
+.aw-close{position:absolute;top:8px;left:8px;z-index:2;width:34px;height:34px;border-radius:50%;border:0;background:rgba(10,20,30,.62);color:#fff;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer}
