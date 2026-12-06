@@ -828,6 +828,9 @@ function riskClick(act, t) {
   if (act === 'open-risk') { state.screen = 'risk'; render(); return true; }
   if (act === 'open-f99') { state.screen = 'f99'; render(); return true; }
   if (act === 'open-ck') { state.screen = 'ck'; render(); return true; }
+  if (act === 'open-tbt') { state.screen = 'tbt'; render(); return true; }
+  if (act === 'open-drv') { state.screen = 'drv'; render(); return true; }
+  if (act === 'open-veh') { state.screen = 'veh'; render(); return true; }
   return false;
 }
 function riskFlush() { persistKV(); }
@@ -883,7 +886,7 @@ function riskTextLines() {
   r.extra.forEach(function (e, k) {
     if (e && String(e.h || '').trim()) L.push('إجراء تصحيحي ' + (k + 1) + ': ' + String(e.h).trim() + (String(e.c || '').trim() ? ' | التحكم: ' + String(e.c).trim() : '') + ' · صور: ' + countFor('rkx' + (k + 1)));
   });
-  return L.concat(ckTextLines());
+  return L.concat(ckTextLines()).concat(tbtTextLines()).concat(drvTextLines()).concat(vehTextLines());
 }
 function f99Lines() {
   var f = riskEnsure().f99, m = state.meta;
@@ -1297,6 +1300,276 @@ var F100Pdf = (function () {
     });
     y += 6;
     violations(ck);
+    return await RiskPdf.makePdf(pages, W, H);
+  }
+  return { build: build };
+})();
+
+/* ============================================================
+   TBT.pdf / DRIVER-EVAL.pdf / VEHICLE-CHECK.pdf — نفس ورقة HOI-QHS-F100
+   ============================================================ */
+function hoiShotDataUrl(blob) {
+  return new Promise(function (res) { try { var fr = new FileReader(); fr.onload = function () { res(String(fr.result)); }; fr.onerror = function () { res(''); }; fr.readAsDataURL(blob); } catch (e) { res(''); } });
+}
+var TBTFormPdf = (function () {
+  var W = 612, H = 792, K = 2, M = 30, TW = 552, BLUE = '#b4c6e7', BORDER = '#000';
+  var FONT = '"Tahoma","Noto Naskh Arabic","Droid Arabic Naskh","Segoe UI",sans-serif';
+  var g, pages, y;
+  function txt(s, x, yy, sz, al, b) { g.font = (b ? 'bold ' : '') + sz + 'px ' + FONT; g.fillStyle = '#000'; g.textAlign = al || 'center'; g.fillText(String(s == null ? '' : s), x, yy); }
+  function wrap(s, maxW, sz) {
+    g.font = sz + 'px ' + FONT;
+    var words = String(s == null ? '' : s).split(/\s+/), lines = [], cur = '';
+    words.forEach(function (w) { var t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; });
+    if (cur) lines.push(cur);
+    return lines.length ? lines : [''];
+  }
+  function box(x, yy, w, h, fill) { if (fill) { g.fillStyle = fill; g.fillRect(x, yy, w, h); } g.strokeStyle = BORDER; g.lineWidth = 0.7; g.strokeRect(x, yy, w, h); }
+  function newPage() {
+    var c = document.createElement('canvas'); c.width = W * K; c.height = H * K;
+    g = c.getContext('2d'); g.scale(K, K); g.direction = 'rtl'; g.textBaseline = 'middle';
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    pages.push(c); y = 30;
+    txt('Document #: HOI-QHS-F100      Issue Date:01.07.2024      Version #: 01      Revision #: 00', M, H - 24, 8, 'left');
+  }
+  function need(h) { if (y + h > H - 46) newPage(); }
+  function loadImg(src) { return new Promise(function (res) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = src; }); }
+  async function build() {
+    var t = tbtEnsure();
+    pages = []; newPage();
+    var logo = await loadImg('icons/logo.png');
+    if (logo) { var lh = 34, lw2 = lh * logo.width / logo.height; g.drawImage(logo, M, y, lw2, lh); }
+    y += 42;
+    box(M, y, TW, 20, BLUE); txt('Toolbox Talk / محاضرة', M + TW / 2, y + 10, 13, 'center', true); y += 20;
+    var c1 = TW * 0.24, c2 = TW * 0.30, c3 = TW * 0.16, c4 = TW * 0.30;
+    function row4(l1, v1, l2, v2) {
+      box(M, y, c1, 22, BLUE); txt(l1, M + c1 / 2, y + 11, 8, 'center', true);
+      box(M + c1, y, c2, 22); txt(v1, M + c1 + c2 / 2, y + 11, 9, 'center');
+      box(M + c1 + c2, y, c3, 22, BLUE); txt(l2, M + c1 + c2 + c3 / 2, y + 11, 8, 'center', true);
+      box(M + c1 + c2 + c3, y, c4, 22); txt(v2, M + c1 + c2 + c3 + c4 / 2, y + 11, 9, 'center');
+      y += 22;
+    }
+    row4('Site ID/رقم الموقع', t.site, 'Date/التاريخ', t.date);
+    row4('Person in charge/الشخص المسؤول', t.incharge, 'Time/الوقت', t.time);
+    box(M, y, TW, 18, BLUE); txt('Attendance Persons / الحاضرين', M + TW / 2, y + 9, 9, 'center', true); y += 18;
+    var ac = [TW * 0.22, TW * 0.26, TW * 0.20, TW * 0.32];
+    var ah = ['Signature/التوقيع', 'NID/بطاقة الرقم القومي', 'Date/التاريخ', 'Name/الأسم'];
+    var x = M;
+    for (var i = 0; i < 4; i++) { box(x, y, ac[i], 18, BLUE); txt(ah[i], x + ac[i] / 2, y + 9, 7.5, 'center', true); x += ac[i]; }
+    y += 18;
+    var rows = Math.max(8, t.att.length);
+    for (var r = 0; r < rows; r++) {
+      var a = t.att[r] || { n: '', id: '', d: '' };
+      need(20);
+      x = M;
+      var vals = ['', a.id, a.d, a.n];
+      for (var j = 0; j < 4; j++) { box(x, y, ac[j], 20); if (vals[j]) txt(vals[j], x + ac[j] / 2, y + 10, 8, 'center'); x += ac[j]; }
+      y += 20;
+    }
+    y += 6;
+    box(M, y, TW, 18, BLUE); txt('Subject/الموضوعات', M + TW / 2, y + 9, 9, 'center', true); y += 18;
+    var ex = ['فيما يلي أمثلة من الموضوعات المحتملة : تقييم خطورة مكان العمل و التدريب على نشاط معين، و حمولة السيارة الآمنة، و وقوف السيارات و السقوط العمل الآمن فى المرتفعات، و اية قضايا اخرى.',
+      'Following examples for the potential subjects: Risk assessment for the site, Training for a specific activity, Safety load cars, traffic, Car parking and Falling and safe working at height, etc.'];
+    ex.forEach(function (l) { var ls = wrap(l, TW - 12, 8); ls.forEach(function (ln) { need(11); txt(ln, M + TW - 6, y + 6, 8, 'right'); y += 11; }); });
+    var sl = t.subj ? wrap(t.subj, TW - 12, 9) : [];
+    var sh = Math.max(80, sl.length * 12 + 12);
+    need(sh); box(M, y, TW, sh);
+    sl.forEach(function (ln, k) { txt(ln, M + TW - 6, y + 12 + k * 12, 9, 'right'); });
+    y += sh + 6;
+    box(M, y, TW, 18, BLUE); txt('Comments/التعليقات', M + TW / 2, y + 9, 9, 'center', true); y += 18;
+    var cl = t.comments ? wrap(t.comments, TW - 12, 9) : [];
+    var ch = Math.max(50, cl.length * 12 + 12);
+    need(ch); box(M, y, TW, ch);
+    cl.forEach(function (ln, k) { txt(ln, M + TW - 6, y + 12 + k * 12, 9, 'right'); });
+    y += ch + 10;
+    var sh2 = shotsFor(TBT_PIC_STEP).slice(0, 2);
+    if (sh2.length) {
+      var pw = (TW - 8) / 2, ph = 150;
+      need(ph + 24);
+      box(M, y, TW, 18, BLUE); txt('صور التيم أثناء المحاضرة / TBT team photos', M + TW / 2, y + 9, 9, 'center', true); y += 18;
+      for (var p = 0; p < 2; p++) {
+        var px = M + p * (pw + 8);
+        box(px, y, pw, ph);
+        var s = sh2[p];
+        if (s && s.blob) {
+          var du = await hoiShotDataUrl(s.blob);
+          var im = du ? await loadImg(du) : null;
+          if (im) {
+            var sc = Math.min((pw - 6) / im.width, (ph - 6) / im.height);
+            g.drawImage(im, px + (pw - im.width * sc) / 2, y + (ph - im.height * sc) / 2, im.width * sc, im.height * sc);
+          }
+        }
+        y += 0;
+      }
+      y += ph + 8;
+    }
+    return await RiskPdf.makePdf(pages, W, H);
+  }
+  return { build: build };
+})();
+
+var DriverEvalPdf = (function () {
+  var W = 612, H = 792, K = 2, M = 30, TW = 552, BLUE = '#b4c6e7', GREY = '#d9d9d9', BORDER = '#000';
+  var FONT = '"Tahoma","Noto Naskh Arabic","Droid Arabic Naskh","Segoe UI",sans-serif';
+  var g, pages, y;
+  function txt(s, x, yy, sz, al, b) { g.font = (b ? 'bold ' : '') + sz + 'px ' + FONT; g.fillStyle = '#000'; g.textAlign = al || 'center'; g.fillText(String(s == null ? '' : s), x, yy); }
+  function wrap(s, maxW, sz) {
+    g.font = sz + 'px ' + FONT;
+    var words = String(s == null ? '' : s).split(/\s+/), lines = [], cur = '';
+    words.forEach(function (w) { var t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; });
+    if (cur) lines.push(cur);
+    return lines.length ? lines : [''];
+  }
+  function box(x, yy, w, h, fill) { if (fill) { g.fillStyle = fill; g.fillRect(x, yy, w, h); } g.strokeStyle = BORDER; g.lineWidth = 0.7; g.strokeRect(x, yy, w, h); }
+  function newPage() {
+    var c = document.createElement('canvas'); c.width = W * K; c.height = H * K;
+    g = c.getContext('2d'); g.scale(K, K); g.direction = 'rtl'; g.textBaseline = 'middle';
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    pages.push(c); y = 30;
+    txt('Document #: HOI-QHS-F100      Issue Date:01.07.2024      Version #: 01      Revision #: 00', M, H - 24, 8, 'left');
+  }
+  function loadImg(src) { return new Promise(function (res) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = src; }); }
+  async function build() {
+    var d = drvEnsure();
+    pages = []; newPage();
+    var logo = await loadImg('icons/logo.png');
+    if (logo) { var lh = 34, lw2 = lh * logo.width / logo.height; g.drawImage(logo, M, y, lw2, lh); }
+    y += 42;
+    txt('Driver Safety & Quality Evaluation From', M + TW / 2, y + 6, 12, 'center', true); y += 16;
+    txt('نموذج تقييم سلامة وجودة السائق', M + TW / 2, y + 4, 11, 'center', true); y += 14;
+    var a1 = TW * 0.24, a2 = TW * 0.46, a3 = TW * 0.12, a4 = TW * 0.18;
+    box(M, y, a1, 22, BLUE); txt('Driver name (اسم السائق)', M + a1 / 2, y + 11, 8, 'center', true);
+    box(M + a1, y, a2, 22); txt(d.name, M + a1 + a2 / 2, y + 11, 9, 'center');
+    box(M + a1 + a2, y, a3, 22, BLUE); txt('Date(التاريخ)', M + a1 + a2 + a3 / 2, y + 11, 8, 'center', true);
+    box(M + a1 + a2 + a3, y, a4, 22); txt(d.date, M + a1 + a2 + a3 + a4 / 2, y + 11, 9, 'center');
+    y += 22;
+    box(M, y, a1, 22, BLUE); txt('Plate number (رقم اللوحة)', M + a1 / 2, y + 11, 8, 'center', true);
+    box(M + a1, y, TW - a1, 22); txt(d.plate, M + a1 + (TW - a1) / 2, y + 11, 9, 'center');
+    y += 22;
+    var qw = TW * 0.60, yw = TW * 0.09, nw = TW * 0.09, cw2 = TW * 0.22;
+    box(M, y, qw, 18, GREY); txt('Question(السؤال)', M + qw / 2, y + 9, 8, 'center', true);
+    box(M + qw, y, yw, 18, GREY); txt('Yes نعم', M + qw + yw / 2, y + 9, 8, 'center', true);
+    box(M + qw + yw, y, nw, 18, GREY); txt('No لا', M + qw + yw + nw / 2, y + 9, 8, 'center', true);
+    box(M + qw + yw + nw, y, cw2, 18, GREY); txt('Comment(تعليق)', M + qw + yw + nw + cw2 / 2, y + 9, 8, 'center', true);
+    y += 18;
+    DRV_Q.forEach(function (q, i) {
+      var ar = wrap(q[1], qw - 10, 7.5), en = wrap(q[0], qw - 10, 7);
+      var cl = d.c[i] ? wrap(String(d.c[i]), cw2 - 8, 7) : [];
+      var h = Math.max((ar.length + en.length) * 9 + 8, cl.length * 9 + 8, 26);
+      if (y + h > H - 40) newPage();
+      box(M, y, qw, h);
+      var ty = y + h / 2 - ((ar.length + en.length - 1) * 9) / 2;
+      ar.forEach(function (l, k) { txt(l, M + qw - 5, ty + k * 9, 7.5, 'right'); });
+      en.forEach(function (l, k) { txt(l, M + qw - 5, ty + (ar.length + k) * 9, 7, 'right'); });
+      box(M + qw, y, yw, h);
+      box(M + qw + yw, y, nw, h);
+      box(M + qw + yw + nw, y, cw2, h);
+      if (d.q[i] === 'yes') txt('✓', M + qw + yw / 2, y + h / 2, 12, 'center', true);
+      if (d.q[i] === 'no') txt('✗', M + qw + yw + nw / 2, y + h / 2, 12, 'center', true);
+      cl.forEach(function (l, k) { txt(l, M + TW - 5, y + 10 + k * 9, 7, 'right'); });
+      y += h;
+    });
+    y += 10;
+    box(M, y, TW, 20, BLUE); txt('Employee Name(الاسم): ' + (d.emp || ''), M + TW - 8, y + 10, 9, 'right', true);
+    y += 20;
+    var b1 = TW * 0.34, b2 = TW * 0.18, b3 = TW * 0.30, b4 = TW * 0.18;
+    box(M, y, b1, 20, BLUE); txt('ID number(الرقم الوظيفي)', M + b1 / 2, y + 10, 8, 'center', true);
+    box(M + b1, y, b2, 20); txt(d.empid, M + b1 + b2 / 2, y + 10, 9, 'center');
+    box(M + b1 + b2, y, b3, 20, BLUE); txt('Mobile number(رقم الهاتف)', M + b1 + b2 + b3 / 2, y + 10, 8, 'center', true);
+    box(M + b1 + b2 + b3, y, b4, 20); txt(d.mobile, M + b1 + b2 + b3 + b4 / 2, y + 10, 9, 'center');
+    y += 20;
+    return await RiskPdf.makePdf(pages, W, H);
+  }
+  return { build: build };
+})();
+
+var VehiclePdf = (function () {
+  var W = 612, H = 792, K = 2, M = 30, TW = 552, BLUE = '#b4c6e7', GREY = '#bfbfbf', BORDER = '#000';
+  var FONT = '"Tahoma","Noto Naskh Arabic","Droid Arabic Naskh","Segoe UI",sans-serif';
+  var g, pages, y;
+  function txt(s, x, yy, sz, al, b) { g.font = (b ? 'bold ' : '') + sz + 'px ' + FONT; g.fillStyle = '#000'; g.textAlign = al || 'center'; g.fillText(String(s == null ? '' : s), x, yy); }
+  function wrap(s, maxW, sz) {
+    g.font = sz + 'px ' + FONT;
+    var words = String(s == null ? '' : s).split(/\s+/), lines = [], cur = '';
+    words.forEach(function (w) { var t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; });
+    if (cur) lines.push(cur);
+    return lines.length ? lines : [''];
+  }
+  function box(x, yy, w, h, fill) { if (fill) { g.fillStyle = fill; g.fillRect(x, yy, w, h); } g.strokeStyle = BORDER; g.lineWidth = 0.7; g.strokeRect(x, yy, w, h); }
+  function tick(x, yy, on) { g.strokeStyle = BORDER; g.lineWidth = 0.8; g.strokeRect(x, yy, 9, 9); if (on) { g.fillStyle = '#16a34a'; g.fillRect(x + 1, yy + 1, 7, 7); } }
+  function newPage() {
+    var c = document.createElement('canvas'); c.width = W * K; c.height = H * K;
+    g = c.getContext('2d'); g.scale(K, K); g.direction = 'rtl'; g.textBaseline = 'middle';
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    pages.push(c); y = 30;
+    txt('Document #: HOI-QHS-F100      Issue Date:01.07.2024      Version #: 01      Revision #: 00', M, H - 24, 8, 'left');
+  }
+  function loadImg(src) { return new Promise(function (res) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = src; }); }
+  async function build() {
+    var v = vehEnsure();
+    pages = []; newPage();
+    var logo = await loadImg('icons/logo.png');
+    if (logo) { var lh = 34, lw2 = lh * logo.width / logo.height; g.drawImage(logo, M, y, lw2, lh); }
+    y += 44;
+    txt('Vehicle Daily Check-up from', M + TW / 2, y + 6, 12, 'center', true); y += 16;
+    txt('نموذج فحص السيارة اليومي', M + TW / 2, y + 4, 11, 'center', true); y += 16;
+    var c1 = TW * 0.22, c2 = TW * 0.28, c3 = TW * 0.16, c4 = TW * 0.16, c5 = TW * 0.18;
+    box(M, y, c1, 24, GREY); txt('Driver name/اسم السائق', M + c1 / 2, y + 12, 8, 'center', true);
+    box(M + c1, y, c2, 24); txt(v.name, M + c1 + c2 / 2, y + 12, 9, 'center');
+    box(M + c1 + c2, y, c3, 24, GREY); txt('Date/التاريخ', M + c1 + c2 + c3 / 2, y + 12, 8, 'center', true);
+    box(M + c1 + c2 + c3, y, c4, 24); txt(v.date, M + c1 + c2 + c3 + c4 / 2, y + 12, 9, 'center');
+    box(M + c1 + c2 + c3 + c4, y, c5, 24, GREY); txt('Site NO/رقم الموقع', M + c1 + c2 + c3 + c4 + c5 / 2, y + 12, 8, 'center', true);
+    y += 24;
+    box(M, y, TW - c1, 24); txt(v.site, M + (TW - c1) / 2, y + 12, 9, 'center');
+    box(M + TW - c1, y, c1, 24, GREY); txt('', M + TW - c1 / 2, y + 12, 8);
+    y += 24;
+    var t1 = TW * 0.20, t2 = TW * 0.34, t3 = TW * 0.30, t4 = TW * 0.16;
+    box(M, y, t1, 26, GREY); txt('Car Type/نوع السيارة', M + t1 / 2, y + 13, 8, 'center', true);
+    box(M + t1, y, t2, 26);
+    tick(M + t1 + 14, y + 9, v.ctype === 'sedan'); txt('ملاكي (SEDAN)', M + t1 + 30, y + 13, 8.5, 'left');
+    box(M + t1 + t2, y, t3, 26);
+    tick(M + t1 + t2 + 14, y + 9, v.ctype === 'truck'); txt('نقل (SINGLE / JUMP)', M + t1 + t2 + 30, y + 13, 8.5, 'left');
+    box(M + t1 + t2 + t3, y, t4, 26, GREY); txt('', M + t1 + t2 + t3 + t4 / 2, y + 13, 8);
+    y += 26;
+    box(M, y, TW * 0.28, 24, GREY); txt('Car/ NO: رقم السيارة', M + TW * 0.14, y + 12, 8, 'center', true);
+    box(M + TW * 0.28, y, TW * 0.72, 24); txt(v.carno, M + TW * 0.28 + TW * 0.36, y + 12, 9, 'center');
+    y += 24;
+    txt('ضع علامة (✓) اذا كانت نتيجة الفحص نعم أو (x) اذا كانت نتيجة الفحص لا', M + TW / 2, y + 10, 8.5, 'center', true); y += 20;
+    var nw = TW * 0.28, sw = TW * 0.18, qw = TW - nw - sw;
+    box(M, y, qw, 20, GREY); txt('Checking/ Type الفحص', M + qw / 2, y + 10, 8, 'center', true);
+    box(M + qw, y, sw, 20, GREY); txt('Status/الحالة', M + qw + sw / 2, y + 10, 8, 'center', true);
+    box(M + qw + sw, y, nw, 20, GREY); txt('Notes/ملاحظات', M + qw + sw + nw / 2, y + 10, 8, 'center', true);
+    y += 20;
+    box(M + qw, y, sw / 2, 14, '#eee'); txt('Yes/نعم', M + qw + sw / 4, y + 7, 7.5, 'center', true);
+    box(M + qw + sw / 2, y, sw / 2, 14, '#eee'); txt('No/لا', M + qw + sw * 0.75, y + 7, 7.5, 'center', true);
+    y += 14;
+    VEH_ITEMS.forEach(function (q, i) {
+      var ar = wrap(q[1], qw - 10, 7.5), en = wrap(q[0], qw - 10, 7);
+      var nt = v.notes[i] ? wrap(String(v.notes[i]), nw - 8, 7) : [];
+      var h = Math.max((ar.length + en.length) * 9 + 8, nt.length * 9 + 8, 26);
+      if (y + h > H - 40) newPage();
+      box(M, y, qw, h);
+      var ty = y + h / 2 - ((ar.length + en.length - 1) * 9) / 2;
+      ar.forEach(function (l, k) { txt(l, M + qw - 5, ty + k * 9, 7.5, 'right'); });
+      en.forEach(function (l, k) { txt(l, M + qw - 5, ty + (ar.length + k) * 9, 7, 'right'); });
+      box(M + qw, y, sw / 2, h); box(M + qw + sw / 2, y, sw / 2, h);
+      if (v.a[i] === 'yes') txt('✓', M + qw + sw / 4, y + h / 2, 12, 'center', true);
+      if (v.a[i] === 'no') txt('✗', M + qw + sw * 0.75, y + h / 2, 12, 'center', true);
+      box(M + qw + sw, y, nw, h);
+      nt.forEach(function (l, k) { txt(l, M + TW - 5, y + 10 + k * 9, 7, 'right'); });
+      y += h;
+    });
+    y += 26;
+    if (y > H - 120) newPage();
+    g.strokeStyle = BORDER; g.lineWidth = 0.8; g.beginPath(); g.moveTo(M, y); g.lineTo(W - M, y); g.stroke();
+    txt('Driver Signature توقيع السائق', W - M, y - 10, 8.5, 'right', true);
+    y += 26;
+    g.strokeStyle = '#666'; g.lineWidth = 0.7; g.setLineDash([3, 3]);
+    var ml = v.mgr ? wrap(v.mgr, TW - 12, 8.5) : [];
+    for (var i = 0; i < 3; i++) { g.beginPath(); g.moveTo(M, y + i * 14); g.lineTo(W - M, y + i * 14); g.stroke(); }
+    g.setLineDash([]);
+    ml.forEach(function (l, k) { txt(l, W - M - 4, y + k * 14 - 5, 8.5, 'right'); });
+    y += 3 * 14 + 4;
+    txt('The comment of the director of the movement on the examination (malfunctions) / تعليق السيد مدير الحركة على (أعطال)الفحص', M + TW / 2, y + 8, 8, 'center', true);
     return await RiskPdf.makePdf(pages, W, H);
   }
   return { build: build };

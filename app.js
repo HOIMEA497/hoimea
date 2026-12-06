@@ -126,18 +126,9 @@ var STEPS = [
     ] },
 
   /* ---------- Risk ---------- */
-  { id:'toolbox', folder:'Risk', title:'TBT - صورة المحاضرة', min:1, max:1,
-    shoot:'صورة المحاضرة (TBT) موضح بها الأشخاص بالموقع بكامل مهماتها الشخصية.' },
-  { id:'tbt_paper', folder:'Risk', title:'TBT - صورة ورقة TBT', min:1, max:1,
-    shoot:'ورقة TBT واضحة ومقروءة.',
-    checks:[
-      {id:'tb_id', q:'الرقم القومي مكتوب لكل اسم في ورقة ال TBT؟'},
-      {id:'tb_date', q:'التاريخ مكتوب لكل سطر في ورقة ال TBT؟'}
-    ] },
-  { id:'driver_eval', folder:'Risk', title:'تقييم السواق', min:1, max:2,
-    shoot:'ورقة تقييم السائق كاملة البنود.' },
-  { id:'vehicle_check', folder:'Risk', title:'فحص العربية', min:1, max:2,
-    shoot:'ورقة فحص السيارة كاملة البنود.' },
+  /* صور ورقة الـTBT بقت جوه شاشة الـTBT نفسها، مش خطوة في القايمة (form:true) */
+  { id:'tbt_pics', folder:'TBT', form:true, title:'صور التيم في المحاضرة', min:2, max:2,
+    shoot:'صورتين للتيم مجتمعين وهم بياخدوا المحاضرة (توثيق الحضور).' },
   /* ---------- Site ---------- */
   { id:'site_photos', folder:'Site', title:'صور الموقع', min:4, max:10,
     shoot:'صورة بانوراما من خارج الموقع باين فيها الموقع بالكامل، وتصوير 4 زوايا مختلفة من داخل الموقع.',
@@ -271,6 +262,204 @@ function ckTextLines() {
     var v = ck.a[x.k], i = RISK_KEYS.indexOf(v);
     L.push('F100 ' + x.k + '. ' + x.ar + ' (' + x.en + ') -> ' + (i >= 0 ? CK_CH[i] : '-') + (v === 'bad' && ck.c[x.k] ? ' | ' + String(ck.c[x.k]).trim() : ''));
   });
+  return L;
+}
+
+/* ===== HOI-QHS-F100: التلات فورمات التانية (TBT / تقييم السائق / فحص السيارة) ===== */
+var TBT_PIC_STEP = 'tbt_pics';
+var DRV_Q = [
+  ['Does driver comply with road speed limits?', 'هل السائق ملتزم بسرعة المحددة للطريق؟'],
+  ['Does driver fasten his seatbelt while driving?', 'هل يقوم السائق بربط حزام الأمان اثناء القيادة؟'],
+  ['Do all car passengers (including you) fasten their seatbelts? Have you been asked to?', 'هل يقوم جميع ركاب السيارة (بما في ذلك أنت) بربط حزام الأمان؟ هل طُلب منك ربط الحزام؟'],
+  ['Does driver use handheld mobile or any other device while driving? Are the telephone calls only for emergency and done through the car Bluetooth kit for a limited short duration?', 'هل يقوم السائق باستخدام الهاتف المحمول أو أي جهاز آخر أثناء القيادة؟ هل استخدام التليفون للطوارئ فقط و من خلال سماعة البلوتوث المثبتة بالسيارة و لمدة قصيرة؟'],
+  ['Is the car clean?', 'هل السيارة نظيفة؟'],
+  ['Do driver/ any passenger smoke inside the car?', 'هل يقوم السائق أو أحد الركاب بالتدخين داخل السيارة؟'],
+  ['Does driver leave enough distance between his car and the car in front of him?', 'هل يترك السائق مسافة كافية بين سيارته والسيارة التي أمامه طول مدة الطريق؟'],
+  ['Does driving use signals and mirrors frequently and when necessary?', 'هل يستخدم السائق الإشارات والمرايا بصورة صحيحة؟'],
+  ['Does driver follow safety rules in changing lanes?', 'هل يتبع السائق قواعد السلامة في تغيير الحارات ؟'],
+  ['Does driver pay full attention to other vehicles, and road users', 'هل يقوم السائق بالانتباه الكامل للمركبات ومستخدمي الطرق الأخرى؟'],
+  ['Does driver keep lane as much as possible? Does he use the proper lane?', 'هل يستخدم السائق الحارة الصحيحة المخصصة له بأمان؟']
+];
+var VEH_ITEMS = [
+  ['Have you been checked Engine Oil level?', 'هل تم فحص مستوى زيت المحرك؟'],
+  ['Have the alarm devices been checked and made sure of their validity?', 'هل تم فحص جهاز الإنذار والتأكد من صلاحيته؟'],
+  ['Have the wheels of the car been checked and made sure of their validity?', 'هل تم فحص عجلات السيارة و التأكد من صلاحيتها؟'],
+  ['Have the brakes been checked and validated?', 'هل تم فحص الفرامل و التأكد من صلاحيتها؟'],
+  ['Has the spare tire been validated?', 'هل تم التأكد من صلاحية الإطار الاحتياطي؟'],
+  ['Was the lighting of the car checked and made sure of its validity?', 'هل تم فحص الإضاءة الخاصة بالمركبة و التأكد من صلاحيتها؟'],
+  ['Was the fire extinguisher checked', 'هل تم التأكد من صلاحية طفاية الحريق؟'],
+  ['Is the seat belt present and in good condition?', 'هل حزام الأمان موجود و بحالة جيدة؟'],
+  ['Is the battery intact and its poles intact?', 'هل البطارية سليمة و أقطابها سليمة؟']
+];
+function tbtEnsure() {
+  var r = riskEnsure(); r.tbt = r.tbt || {};
+  var t = r.tbt;
+  ['site', 'date', 'time', 'incharge', 'subj', 'comments'].forEach(function (k) { if (typeof t[k] !== 'string') t[k] = ''; });
+  if (!Array.isArray(t.att) || !t.att.length) t.att = [{ n: '', id: '', d: '' }];
+  return t;
+}
+function tbtMissing() {
+  var t = tbtEnsure(), m = [];
+  if (!String(t.site || '').trim()) m.push('رقم الموقع');
+  if (!String(t.date || '').trim()) m.push('التاريخ');
+  if (!String(t.time || '').trim()) m.push('الوقت');
+  if (!String(t.incharge || '').trim()) m.push('الشخص المسؤول');
+  var named = t.att.filter(function (a) { return String(a.n || '').trim(); });
+  if (!named.length) m.push('اسم حاضر واحد على الأقل');
+  named.forEach(function (a, i) {
+    if (!String(a.id || '').trim()) m.push('الرقم القومي للحاضر ' + (i + 1));
+    if (!String(a.d || '').trim()) m.push('تاريخ الحاضر ' + (i + 1));
+  });
+  if (!String(t.subj || '').trim()) m.push('الموضوع');
+  return m;
+}
+function tbtPicsOk() { return shotsFor(TBT_PIC_STEP).length >= 2; }
+function tbtComplete() { return !checklistOn() || (!tbtMissing().length && tbtPicsOk()); }
+function drvEnsure() {
+  var r = riskEnsure(); r.drv = r.drv || {};
+  var d = r.drv;
+  ['name', 'date', 'plate', 'emp', 'empid', 'mobile'].forEach(function (k) { if (typeof d[k] !== 'string') d[k] = ''; });
+  d.q = d.q || {}; d.c = d.c || {};
+  return d;
+}
+function drvMissing() {
+  var d = drvEnsure(), m = [];
+  if (!String(d.name || '').trim()) m.push('اسم السائق');
+  if (!String(d.date || '').trim()) m.push('التاريخ');
+  if (!String(d.plate || '').trim()) m.push('رقم اللوحة');
+  DRV_Q.forEach(function (q, i) { if (!d.q[i]) m.push('سؤال ' + (i + 1)); else if (d.q[i] === 'no' && !String(d.c[i] || '').trim()) m.push('تعليق سؤال ' + (i + 1)); });
+  if (!String(d.emp || '').trim()) m.push('اسم الموظف');
+  if (!String(d.empid || '').trim()) m.push('الرقم الوظيفي');
+  if (!String(d.mobile || '').trim()) m.push('رقم الهاتف');
+  return m;
+}
+function drvComplete() { return !checklistOn() || !drvMissing().length; }
+function vehEnsure() {
+  var r = riskEnsure(); r.veh = r.veh || {};
+  var v = r.veh;
+  ['name', 'date', 'site', 'ctype', 'carno', 'mgr'].forEach(function (k) { if (typeof v[k] !== 'string') v[k] = ''; });
+  v.a = v.a || {}; v.notes = v.notes || {};
+  return v;
+}
+function vehMissing() {
+  var v = vehEnsure(), m = [];
+  if (!String(v.name || '').trim()) m.push('اسم السائق');
+  if (!String(v.date || '').trim()) m.push('التاريخ');
+  if (!String(v.site || '').trim()) m.push('رقم الموقع');
+  if (!String(v.ctype || '').trim()) m.push('نوع السيارة');
+  if (!String(v.carno || '').trim()) m.push('رقم السيارة');
+  VEH_ITEMS.forEach(function (q, i) { if (!v.a[i]) m.push('بند ' + (i + 1)); else if (v.a[i] === 'no' && !String(v.notes[i] || '').trim()) m.push('ملاحظة بند ' + (i + 1)); });
+  return m;
+}
+function vehComplete() { return !checklistOn() || !vehMissing().length; }
+function ynRow(kind, idx, ar, en, val, note) {
+  var h = '<div class="rcard' + (val ? ' ans-' + (val === 'yes' ? 'ok' : 'bad') : '') + '" id="' + kind + idx + '"><div class="rmain">' +
+    '<div class="rhd"><span class="rnum" style="width:34px;border-radius:13px">' + (idx + 1) + '</span><b dir="ltr" style="text-align:left;font-size:14px">' + esc(en) + '</b></div>' +
+    '<div style="margin-top:4px">' + esc(ar) + '</div>';
+  if (val === 'no') h += '<div class="field" style="margin-top:8px"><label>' + (kind === 'veh' ? 'ملاحظات (إجباري)' : 'تعليق (إجباري)') + '</label><textarea data-' + kind + 'c="' + idx + '" placeholder="اكتب الملاحظة">' + esc(note || '') + '</textarea></div>';
+  h += '</div><div class="rside"><div class="rstick">' +
+    '<button type="button" class="rch ' + (val === 'yes' ? 'on ok' : '') + '" data-act="' + kind + '-set" data-i="' + idx + '" data-v="yes"><span class="rbx">' + (val === 'yes' ? '✓' : '') + '</span><span class="rtx">نعم</span></button>' +
+    '<button type="button" class="rch ' + (val === 'no' ? 'on bad' : '') + '" data-act="' + kind + '-set" data-i="' + idx + '" data-v="no"><span class="rbx">' + (val === 'no' ? '✓' : '') + '</span><span class="rtx">لا</span></button>' +
+    '</div></div></div>';
+  return h;
+}
+function formHead(prevAct, prevLabel, title, sub) {
+  return '<button type="button" class="btn ghost" data-act="' + prevAct + '" style="min-height:44px;margin-bottom:10px">→ ' + prevLabel + '</button>' +
+    '<h1>' + title + '</h1><p class="sub">' + sub + '</p>';
+}
+function shotThumbs(stepId) {
+  var sh = shotsFor(stepId), h = '';
+  if (!sh.length) return '<div class="empty">لسه مفيش صور</div>';
+  h += '<div class="thumbs">';
+  sh.forEach(function (s) {
+    h += '<div class="thumb"><img src="' + (s.thumb || s.url) + '" alt="">' +
+      (s.warn ? '<span class="badge-warn">مش واضحة</span>' : '') +
+      '<button type="button" class="del" data-act="del-shot" data-id="' + s.id + '" aria-label="امسح">×</button></div>';
+  });
+  return h + '</div>';
+}
+function viewTbt() {
+  var t = tbtEnsure(), m = tbtMissing(), pics = shotsFor(TBT_PIC_STEP).length;
+  var names = teamList();
+  var h = formHead('open-ck', 'Safety Checklist', 'Toolbox Talk', 'HOI-QHS-F100 · محاضرة السلامة · الحاضرين والموضوع وصورتين الورقة إجباريين');
+  h += '<p class="sub">' + (m.length ? 'ناقص ' + m.length + ': ' + m.slice(0, 3).join(' · ') : 'الفورمة مكتملة') + (pics < 2 ? ' · صور التيم ' + pics + '/2' : ' · صور التيم 2/2') + '</p>';
+  h += '<div class="card"><div class="field"><label>رقم الموقع</label><input data-tbtf="site" value="' + esc(t.site) + '" placeholder="0094"></div>' +
+    '<div class="field"><label>التاريخ</label><input data-tbtf="date" value="' + esc(t.date) + '" placeholder="YYYY-MM-DD"></div>' +
+    '<div class="field"><label>الوقت</label><input data-tbtf="time" value="' + esc(t.time) + '" placeholder="10:30"></div>' +
+    '<div class="field"><label>الشخص المسؤول</label><input data-tbtf="incharge" value="' + esc(t.incharge) + '" placeholder="اسم المسؤول"></div></div>';
+  h += '<h2 style="margin:18px 0 4px">Attendance Persons / الحاضرين</h2>';
+  h += '<datalist id="tbtnames">' + names.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
+  t.att.forEach(function (a, i) {
+    h += '<div class="card" style="padding:10px"><div class="rhd"><b>حاضر ' + (i + 1) + '</b>' +
+      (t.att.length > 1 ? '<button type="button" class="btn ghost" data-act="tbt-del" data-i="' + i + '" style="min-height:32px;padding:2px 10px">حذف</button>' : '') + '</div>' +
+      '<div class="field"><label>الاسم</label><input data-att="' + i + ':n" list="tbtnames" value="' + esc(a.n) + '" placeholder="اسم الحاضر"></div>' +
+      '<div class="field"><label>بطاقة الرقم القومي</label><input data-att="' + i + ':id" value="' + esc(a.id) + '" inputmode="numeric" placeholder="14 رقم"></div>' +
+      '<div class="field"><label>التاريخ</label><input data-att="' + i + ':d" value="' + esc(a.d) + '" placeholder="YYYY-MM-DD"></div></div>';
+  });
+  h += '<div class="btn-row"><button type="button" class="btn secondary" data-act="tbt-add">+ أضف حاضر</button></div>';
+  h += '<div class="card" style="margin-top:12px"><div class="field"><label>الموضوع</label><textarea data-tbtf="subj" placeholder="موضوع المحاضرة">' + esc(t.subj) + '</textarea></div>' +
+    '<div class="field"><label>التعليقات</label><textarea data-tbtf="comments" placeholder="تعليقات">' + esc(t.comments) + '</textarea></div></div>';
+  h += '<h2 style="margin:18px 0 4px">صور التيم أثناء المحاضرة (2 صور إجباري)</h2>' +
+    '<p class="sub">صورتين للتيم مجتمعين وهم بياخدوا المحاضرة — بتنزل جوه PDF الـTBT.</p>' + shotThumbs(TBT_PIC_STEP);
+  h += '<div class="btn-row"><button type="button" class="btn" data-act="tbt-cap">📷 صوّر التيم</button></div>';
+  h += '<div class="btn-row" style="margin-top:14px"><button type="button" class="btn" data-act="tbt-done">كمّل لتقييم السائق ←</button></div><div style="height:60px"></div>';
+  return h;
+}
+function viewDrv() {
+  var d = drvEnsure(), m = drvMissing();
+  var h = formHead('open-tbt', 'Toolbox Talk', 'Driver Safety &amp; Quality Evaluation', 'HOI-QHS-F100 · تقييم سلامة وجودة السائق · التعليق إجباري مع «لا»');
+  h += '<p class="sub">' + (m.length ? 'ناقص ' + m.length + ': ' + m.slice(0, 3).join(' · ') : 'الفورمة مكتملة') + '</p>';
+  h += '<div class="card"><div class="field"><label>اسم السائق</label><input data-drvf="name" value="' + esc(d.name) + '"></div>' +
+    '<div class="field"><label>التاريخ</label><input data-drvf="date" value="' + esc(d.date) + '" placeholder="YYYY-MM-DD"></div>' +
+    '<div class="field"><label>رقم اللوحة</label><input data-drvf="plate" value="' + esc(d.plate) + '"></div></div>';
+  DRV_Q.forEach(function (q, i) { h += ynRow('drv', i, q[1], q[0], d.q[i], d.c[i]); });
+  h += '<div class="card" style="margin-top:12px"><div class="field"><label>اسم الموظف</label><input data-drvf="emp" value="' + esc(d.emp) + '"></div>' +
+    '<div class="field"><label>الرقم الوظيفي</label><input data-drvf="empid" value="' + esc(d.empid) + '"></div>' +
+    '<div class="field"><label>رقم الهاتف</label><input data-drvf="mobile" value="' + esc(d.mobile) + '" inputmode="tel"></div></div>';
+  h += '<div class="btn-row" style="margin-top:14px"><button type="button" class="btn" data-act="drv-done">كمّل لفحص السيارة ←</button></div><div style="height:60px"></div>';
+  return h;
+}
+function viewVeh() {
+  var v = vehEnsure(), m = vehMissing();
+  var h = formHead('open-drv', 'تقييم السائق', 'Vehicle Daily Check-up', 'HOI-QHS-F100 · فحص السيارة اليومي · الملاحظة إجبارية مع «لا»');
+  h += '<p class="sub">' + (m.length ? 'ناقص ' + m.length + ': ' + m.slice(0, 3).join(' · ') : 'الفورمة مكتملة') + '</p>';
+  h += '<div class="card"><div class="field"><label>اسم السائق</label><input data-vehf="name" value="' + esc(v.name) + '"></div>' +
+    '<div class="field"><label>التاريخ</label><input data-vehf="date" value="' + esc(v.date) + '" placeholder="YYYY-MM-DD"></div>' +
+    '<div class="field"><label>رقم الموقع</label><input data-vehf="site" value="' + esc(v.site) + '"></div>' +
+    '<div class="field"><label>نوع السيارة</label><select data-vehf="ctype"><option value="">— اختر —</option>' +
+    [['sedan', 'ملاكي (SEDAN)'], ['truck', 'نقل (SINGLE / JUMP)']].map(function (o) { return '<option value="' + o[0] + '"' + (v.ctype === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
+    '<div class="field"><label>رقم السيارة</label><input data-vehf="carno" value="' + esc(v.carno) + '"></div></div>';
+  VEH_ITEMS.forEach(function (q, i) { h += ynRow('veh', i, q[1], q[0], v.a[i], v.notes[i]); });
+  h += '<div class="card" style="margin-top:12px"><div class="field"><label>تعليق مدير الحركة</label><textarea data-vehf="mgr" placeholder="تعليق مدير الحركة">' + esc(v.mgr) + '</textarea></div></div>';
+  h += '<div class="btn-row" style="margin-top:14px"><button type="button" class="btn" data-act="veh-done">كمّل للخطوات ←</button></div><div style="height:60px"></div>';
+  return h;
+}
+function tbtTextLines() {
+  if (!checklistOn()) return ['Toolbox Talk: لا ينطبق (بدون مسؤول السلامة)'];
+  var t = tbtEnsure(), L = [];
+  L.push('Toolbox Talk · موقع ' + (t.site || '-') + ' · تاريخ ' + (t.date || '-') + ' · وقت ' + (t.time || '-') + ' · المسؤول ' + (t.incharge || '-'));
+  t.att.forEach(function (a, i) { if (String(a.n || '').trim()) L.push('TBT حاضر ' + (i + 1) + ': ' + a.n + (a.id ? ' | ' + a.id : '') + (a.d ? ' | ' + a.d : '')); });
+  if (t.subj) L.push('TBT الموضوع: ' + t.subj);
+  if (t.comments) L.push('TBT التعليقات: ' + t.comments);
+  L.push('TBT صور المحاضرة: ' + shotsFor(TBT_PIC_STEP).length);
+  return L;
+}
+function drvTextLines() {
+  if (!checklistOn()) return ['Driver Safety & Quality Evaluation: لا ينطبق (بدون مسؤول السلامة)'];
+  var d = drvEnsure(), L = [], yes = 0, no = 0;
+  DRV_Q.forEach(function (q, i) { if (d.q[i] === 'yes') yes++; if (d.q[i] === 'no') no++; });
+  L.push('Driver Safety & Quality Evaluation · ' + (d.name || '-') + ' · لوحة ' + (d.plate || '-') + ' · تاريخ ' + (d.date || '-') + ' · نعم ' + yes + ' · لا ' + no);
+  DRV_Q.forEach(function (q, i) { L.push('DRV ' + (i + 1) + '. ' + q[1] + ' -> ' + (d.q[i] === 'yes' ? 'نعم' : d.q[i] === 'no' ? 'لا' : '-') + (d.q[i] === 'no' && d.c[i] ? ' | ' + d.c[i] : '')); });
+  L.push('DRV الموظف: ' + (d.emp || '-') + ' · وظيفي ' + (d.empid || '-') + ' · موبايل ' + (d.mobile || '-'));
+  return L;
+}
+function vehTextLines() {
+  if (!checklistOn()) return ['Vehicle Daily Check-up: لا ينطبق (بدون مسؤول السلامة)'];
+  var v = vehEnsure(), L = [], yes = 0, no = 0;
+  VEH_ITEMS.forEach(function (q, i) { if (v.a[i] === 'yes') yes++; if (v.a[i] === 'no') no++; });
+  L.push('Vehicle Daily Check-up · ' + (v.name || '-') + ' · سيارة ' + (v.carno || '-') + ' · نوع ' + (v.ctype === 'truck' ? 'نقل' : v.ctype === 'sedan' ? 'ملاكي' : '-') + ' · موقع ' + (v.site || '-') + ' · تاريخ ' + (v.date || '-') + ' · نعم ' + yes + ' · لا ' + no);
+  VEH_ITEMS.forEach(function (q, i) { L.push('VEH ' + (i + 1) + '. ' + q[1] + ' -> ' + (v.a[i] === 'yes' ? 'نعم' : v.a[i] === 'no' ? 'لا' : '-') + (v.a[i] === 'no' && v.notes[i] ? ' | ' + v.notes[i] : '')); });
+  if (v.mgr) L.push('VEH تعليق مدير الحركة: ' + v.mgr);
   return L;
 }
 
@@ -598,7 +787,10 @@ function render() {
   if (['steps','step','export','report','ck'].indexOf(state.screen) >= 0 && !f99Complete()) { state.screen = 'f99'; toast('كمّل خطة الطوارئ F99 الأول: إلزامية'); }
   /* بعد F99 على طول: التشيك ليست بتظهر لوحدها لو فيه مسؤول سلامة، ومتظهرش خالص لو «بدون مسؤول» */
   if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !ckComplete()) { state.screen = 'ck'; }
-  if (state.screen === 'ck' && !checklistOn()) state.screen = 'steps';
+  if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !tbtComplete()) { state.screen = 'tbt'; }
+  if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !drvComplete()) { state.screen = 'drv'; }
+  if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !vehComplete()) { state.screen = 'veh'; }
+  if (['ck','tbt','drv','veh'].indexOf(state.screen) >= 0 && !checklistOn()) state.screen = 'steps';
   if (state.screen === 'start' && !_mxStartTried && mxNeedsSync()) { _mxStartTried = true; setTimeout(quietRefresh, 0); }
   var html = '';
   if (state.screen === 'home') html = viewHome();
@@ -609,6 +801,9 @@ function render() {
   else if (state.screen === 'f99') html = viewF99();
   else if (state.screen === 'f99s') html = viewSketch();
   else if (state.screen === 'ck') html = viewCk();
+  else if (state.screen === 'tbt') html = viewTbt();
+  else if (state.screen === 'drv') html = viewDrv();
+  else if (state.screen === 'veh') html = viewVeh();
   else if (state.screen === 'steps') html = viewSteps();
   else if (state.screen === 'step') html = viewStep();
   else if (state.screen === 'export') html = viewExport();
@@ -869,7 +1064,12 @@ function viewSteps() {
   /* زرار التشيك ليست: بيفتح الفورمة في أي وقت، وبيبان بس لما فيه مسؤول سلامة متسجل */
   if (checklistOn()) {
     var _ckm = ckMissing().length;
+    var _tb = tbtMissing(), _tbp = shotsFor(TBT_PIC_STEP).length;
+    var _dm = drvMissing().length, _vm = vehMissing().length;
     html += '<div class="btn-row"><button type="button" class="btn secondary" data-act="open-ck">التشيك ليست F100 · ' + (_ckm ? 'ناقصة ' + _ckm : 'مكتملة') + '</button></div>';
+    html += '<div class="btn-row"><button type="button" class="btn secondary" data-act="open-tbt">Toolbox Talk TBT · ' + ((_tb.length || _tbp < 2) ? 'ناقصة ' + (_tb.length + (_tbp < 2 ? 1 : 0)) : 'مكتملة') + '</button></div>';
+    html += '<div class="btn-row"><button type="button" class="btn secondary" data-act="open-drv">تقييم السائق · ' + (_dm ? 'ناقصة ' + _dm : 'مكتملة') + '</button></div>';
+    html += '<div class="btn-row"><button type="button" class="btn secondary" data-act="open-veh">فحص السيارة · ' + (_vm ? 'ناقصة ' + _vm : 'مكتملة') + '</button></div>';
   }
 
   FOLDERS.forEach(function (f) {
@@ -1185,6 +1385,37 @@ function bindEvents() {
       if (ckm.length) { toast('ناقص بند ' + ckm[0].k + ': ' + ckm[0].why + (ckm.length > 1 ? ' (و' + (ckm.length - 1) + ' كمان)' : '')); var ce = document.getElementById('ck' + ckm[0].k.replace('.', '_')); if (ce) ce.scrollIntoView({ block: 'center' }); }
       else { state.screen = 'steps'; render(); }
     }
+    else if (act === 'open-tbt') { state.screen = 'tbt'; render(); }
+    else if (act === 'open-drv') { state.screen = 'drv'; render(); }
+    else if (act === 'open-veh') { state.screen = 'veh'; render(); }
+    else if (act === 'tbt-add') { var _t3 = tbtEnsure(); _t3.att.push({ n: '', id: '', d: '' }); persistKV(); render(); }
+    else if (act === 'tbt-del') { var _ti = parseInt(t.getAttribute('data-i'), 10); var _t4 = tbtEnsure(); _t4.att.splice(_ti, 1); if (!_t4.att.length) _t4.att.push({ n: '', id: '', d: '' }); persistKV(); render(); }
+    else if (act === 'tbt-cap') { startCapture(TBT_PIC_STEP); }
+    else if (act === 'tbt-done') {
+      var _tm = tbtMissing();
+      if (_tm.length) { toast('ناقص: ' + _tm[0] + (_tm.length > 1 ? ' (و' + (_tm.length - 1) + ' كمان)' : '')); }
+      else if (!tbtPicsOk()) { toast('لازم صورتين للتيم أثناء المحاضرة'); }
+      else { state.screen = 'drv'; render(); }
+    }
+    else if (act === 'drv-set' || act === 'veh-set') {
+      var _k = act === 'drv-set' ? 'drv' : 'veh';
+      var _ix = parseInt(t.getAttribute('data-i'), 10), _v2 = t.getAttribute('data-v');
+      var _o = _k === 'drv' ? drvEnsure() : vehEnsure();
+      if (_k === 'drv') { _o.q[_ix] = _o.q[_ix] === _v2 ? '' : _v2; if (_o.q[_ix] !== 'no') delete _o.c[_ix]; }
+      else { _o.a[_ix] = _o.a[_ix] === _v2 ? '' : _v2; if (_o.a[_ix] !== 'no') delete _o.notes[_ix]; }
+      persistKV();
+      var _sy = window.pageYOffset; render(); window.scrollTo(0, _sy);
+    }
+    else if (act === 'drv-done') {
+      var _dm2 = drvMissing();
+      if (_dm2.length) { toast('ناقص: ' + _dm2[0] + (_dm2.length > 1 ? ' (و' + (_dm2.length - 1) + ' كمان)' : '')); }
+      else { state.screen = 'veh'; render(); }
+    }
+    else if (act === 'veh-done') {
+      var _vm2 = vehMissing();
+      if (_vm2.length) { toast('ناقص: ' + _vm2[0] + (_vm2.length > 1 ? ' (و' + (_vm2.length - 1) + ' كمان)' : '')); }
+      else { state.screen = 'steps'; render(); }
+    }
     else if (act === 'no-officer') {
       state.meta.officer = NO_OFFICER;
       persistKV();
@@ -1324,10 +1555,24 @@ function bindEvents() {
 
 document.addEventListener('input', function (e) {
   var el = e.target;
-  if (el && el.getAttribute && el.getAttribute('data-ckc')) {
+  if (!el || !el.getAttribute) return;
+  if (el.getAttribute('data-ckc')) {
     ckEnsure().c[el.getAttribute('data-ckc')] = el.value;
     clearTimeout(ckEnsure._t); ckEnsure._t = setTimeout(persistKV, 500);
+    return;
   }
+  var _tb2 = el.getAttribute('data-tbtf');
+  if (_tb2) { tbtEnsure()[_tb2] = el.value; clearTimeout(tbtEnsure._t); tbtEnsure._t = setTimeout(persistKV, 500); return; }
+  var _at2 = el.getAttribute('data-att');
+  if (_at2) { var _pp = _at2.split(':'); var _tt2 = tbtEnsure(); if (_tt2.att[+_pp[0]]) { _tt2.att[+_pp[0]][_pp[1]] = el.value; clearTimeout(tbtEnsure._a); tbtEnsure._a = setTimeout(persistKV, 500); } return; }
+  var _df2 = el.getAttribute('data-drvf');
+  if (_df2) { drvEnsure()[_df2] = el.value; clearTimeout(drvEnsure._t); drvEnsure._t = setTimeout(persistKV, 500); return; }
+  var _dc2 = el.getAttribute('data-drvc');
+  if (_dc2 !== null && _dc2 !== '') { drvEnsure().c[_dc2] = el.value; clearTimeout(drvEnsure._c); drvEnsure._c = setTimeout(persistKV, 500); return; }
+  var _vf2 = el.getAttribute('data-vehf');
+  if (_vf2) { vehEnsure()[_vf2] = el.value; clearTimeout(vehEnsure._t); vehEnsure._t = setTimeout(persistKV, 500); return; }
+  var _vc2 = el.getAttribute('data-vehc');
+  if (_vc2 !== null && _vc2 !== '') { vehEnsure().notes[_vc2] = el.value; clearTimeout(vehEnsure._c); vehEnsure._c = setTimeout(persistKV, 500); return; }
 });
 
 function go(screen) {
@@ -1778,7 +2023,12 @@ async function doBuild() {
     ]);
     entries.push({ path: folder + '/REPORT.xlsx', blob: res[0], date: new Date() });
     try { var rp = await RiskPdf.build(); entries.push({ path: folder + '/RISK-ASSESSMENT.pdf', blob: rp, date: new Date() }); } catch (er) {}
-    if (checklistOn()) { try { var kp = await F100Pdf.build(); entries.push({ path: folder + '/F100-CHECKLIST.pdf', blob: kp, date: new Date() }); } catch (er) {} }
+    if (checklistOn()) {
+      try { var kp = await F100Pdf.build(); entries.push({ path: folder + '/F100-CHECKLIST.pdf', blob: kp, date: new Date() }); } catch (er) {}
+      try { entries.push({ path: folder + '/TBT.pdf', blob: await TBTFormPdf.build(), date: new Date() }); } catch (er) {}
+      try { entries.push({ path: folder + '/DRIVER-EVAL.pdf', blob: await DriverEvalPdf.build(), date: new Date() }); } catch (er) {}
+      try { entries.push({ path: folder + '/VEHICLE-CHECK.pdf', blob: await VehiclePdf.build(), date: new Date() }); } catch (er) {}
+    }
     try { var fp = await F99Pdf.build(); entries.push({ path: folder + '/F99-EMERGENCY-PLAN.pdf', blob: fp, date: new Date() }); } catch (er) {}
     try { var sk = riskEnsure().f99.sketch; if (sk) entries.push({ path: folder + '/F99-SKETCH.png', blob: await (await fetch(sk)).blob(), date: new Date() }); } catch (er) {}
     if (res[1]) entries.push({ path: folder + '/REPORT.pdf', blob: res[1], date: new Date() });
@@ -2236,6 +2486,9 @@ window.__camError = function (msg) {
 window.__appBack = function () {
   if (state.preview || state.reject) { revokePreviewUrl(); state.preview = null; state.reject = null; render(); return true; }
   if (state.screen === 'ck') { state.screen = 'f99'; render(); return true; }
+  if (state.screen === 'tbt') { state.screen = 'ck'; render(); return true; }
+  if (state.screen === 'drv') { state.screen = 'tbt'; render(); return true; }
+  if (state.screen === 'veh') { state.screen = 'drv'; render(); return true; }
   if (state.screen === 'step') { state.screen = 'steps'; render(); return true; }
   if (state.screen === 'archive') { state.screen = 'export'; render(); return true; }
   if (state.screen !== 'home') { state.screen = 'home'; render(); return true; }
