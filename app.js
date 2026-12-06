@@ -68,7 +68,7 @@ var STEPS = [
   /* ---------- Car ---------- */
   { id:'car_front', folder:'Car', title:'صور السيارة من الأمام', min:1, max:4,
     shoot:'صورة كاملة للسيارة من الأمام.' },
-  { id:'car_rear', folder:'Car', title:'العربية من ورا + اللوحة', min:1, max:4,
+  { id:'car_rear', folder:'Car', title:'صور السيارة من الخلف', min:1, max:4,
     shoot:'صورة السيارة من الخلف مع إظهار اللوحة.',
     checks:[{id:'plate', q:'اللوحة الخلفية واضحة ومقروءة؟'}] },
   { id:'car_belts_front', folder:'Car', title:'أحزمة الأمان الأمامية', min:1, max:3,
