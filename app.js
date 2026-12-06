@@ -166,6 +166,30 @@ var STEPS = [
     nowork:['لا يوجد عمل باللحامات', 'لا يوجد عمل بالصاروخ'] }
 ];
 
+/* مسؤول السلامة: خيار «بدون مسؤول السلامة» بيشيل خطوة التشيك ليست من الباكدج بالكامل.
+   الخطوة بتتشال من STEPS نفسها، فكل الحسابات (الخطوات، الصور المطلوبة، المراجعة،
+   التصدير Excel/PDF، الـzip) بتشيلها لوحدها من غير أي كود تاني. */
+var NO_OFFICER = 'بدون مسؤول السلامة';
+var CHECKLIST_ID = 'f100';
+var _f100Step = null;
+function officerVal() { return String((state.meta && state.meta.officer) || '').trim(); }
+function officerNone() { return officerVal() === NO_OFFICER; }
+/* التشيك ليست بتظهر بس لما فيه مسؤول سلامة متسجل */
+function checklistOn() { var o = officerVal(); return !!o && o !== NO_OFFICER; }
+function syncChecklistStep() {
+  var at = -1, last = -1, i;
+  for (i = 0; i < STEPS.length; i++) {
+    if (STEPS[i].id === CHECKLIST_ID) at = i;
+    if (STEPS[i].folder === 'Risk') last = i;
+  }
+  if (!checklistOn()) {
+    if (at >= 0) { _f100Step = STEPS[at]; STEPS.splice(at, 1); }
+    if (state.stepId === CHECKLIST_ID) state.stepId = 'toolbox';
+  } else if (at < 0 && _f100Step) {
+    STEPS.splice(last >= 0 ? last + 1 : STEPS.length, 0, _f100Step);
+  }
+}
+
 /* ---------------- state ---------------- */
 var state = {
   screen: 'home',
@@ -484,6 +508,7 @@ function lazyScreen(name, files, title, get) {
 }
 
 function render() {
+  syncChecklistStep();
   if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !riskComplete()) { state.screen = 'risk'; toast('كمّل تقييم المخاطر الأول: كل البنود إجبارية'); }
   if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !f99Complete()) { state.screen = 'f99'; toast('كمّل خطة الطوارئ F99 الأول: إلزامية'); }
   if (state.screen === 'start' && !_mxStartTried && mxNeedsSync()) { _mxStartTried = true; setTimeout(quietRefresh, 0); }
@@ -660,7 +685,7 @@ function viewStart() {
   var plts = mxPlateList(m.contractor || '');
   if (m.plate && plts.length && plts.indexOf(m.plate) < 0) plts = [m.plate].concat(plts);
   var safe = mxSafetyList();
-  if (m.officer && safe.length && safe.indexOf(m.officer) < 0) safe = [m.officer].concat(safe);
+  if (m.officer && m.officer !== NO_OFFICER && safe.length && safe.indexOf(m.officer) < 0) safe = [m.officer].concat(safe);
   var picked = teamList();
   var teamChips = picked.length
     ? '<div class="chips">' + picked.map(function (n, i) {
@@ -715,8 +740,11 @@ function viewStart() {
         (safe.length
           ? '<select id="f_officer"><option value="">اختار الاسم</option>' + safe.map(function (n) {
               return '<option value="' + esc(n) + '"' + (m.officer === n ? ' selected' : '') + '>' + esc(n) + '</option>';
-            }).join('') + '</select>'
-          : '<input id="f_officer" placeholder="الاسم" value="' + esc(m.officer) + '">') +
+            }).join('') +
+            '<option value="' + esc(NO_OFFICER) + '"' + (m.officer === NO_OFFICER ? ' selected' : '') + '>' + esc(NO_OFFICER) + '</option>' +
+            '</select>'
+          : '<input id="f_officer" placeholder="الاسم" value="' + esc(m.officer) + '">' +
+            '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn ghost" style="min-height:40px;margin:0" data-act="no-officer">' + esc(NO_OFFICER) + '</button></div>') +
       '</div>' +
       '<div class="row2">' +
         '<div class="field"><label for="f_driver">اسم السواق</label>' +
@@ -748,6 +776,11 @@ function viewSteps() {
   html += '<h1>الخطوات</h1>';
   html += '<div class="progress"><i style="width:' + Math.round(doneSteps() / STEPS.length * 100) + '%"></i></div>';
   html += '<p class="sub">' + doneSteps() + ' من ' + STEPS.length + ' خطوة خلصت' + (miss ? ' · ناقص ' + miss : ' · كله تمام') + '</p>';
+  if (!checklistOn()) {
+    html += '<p class="sub" style="margin-top:-6px">' + (officerNone()
+      ? 'خطوة التشيك ليست مستبعدة من الباكدج (مسؤول السلامة: ' + esc(NO_OFFICER) + ').'
+      : 'خطوة التشيك ليست بتظهر غير لما تختار مسؤول سلامة في بداية الباكدج.') + '</p>';
+  }
   html += '<div class="btn-row"><button type="button" class="btn secondary" data-act="open-risk">تقييم المخاطر</button></div><div class="btn-row"><button type="button" class="btn secondary" data-act="open-f99">خطة طوارئ الموقع F99</button></div>';
 
   FOLDERS.forEach(function (f) {
@@ -1054,6 +1087,11 @@ function bindEvents() {
       startCapture(rsid);
     }
     else if (act === 'print-share') { doPrintShare(); }
+    else if (act === 'no-officer') {
+      state.meta.officer = NO_OFFICER;
+      persistKV();
+      render();
+    }
     else if (act === 'team-add') {
       var sel = document.getElementById('f_team_add');
       var nm = sel ? sel.value : '';
@@ -1201,7 +1239,11 @@ function saveMeta() {
     state.meta.section = g('f_section') || 'Civil';
     state.meta.date = g('f_date') || todayISO();
     state.meta.engineer = g('f_engineer').trim();
+    var _prevOff = String(state.meta.officer || '').trim();
     state.meta.officer = g('f_officer').trim();
+    if (_prevOff !== NO_OFFICER && state.meta.officer === NO_OFFICER && shotsFor(CHECKLIST_ID).length) {
+      toast('خطوة التشيك ليست اتشالت من الباكدج («' + NO_OFFICER + '»). الصور اللي اتصورتها قبل كده هتفضل جوه الباكدج.');
+    }
     state.meta.driver = g('f_driver').trim();
     state.meta.plate = g('f_plate').trim();
     state.meta.gov = g('f_gov').trim();
