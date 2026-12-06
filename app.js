@@ -502,7 +502,7 @@ function render() {
   else if (state.screen === 'archive') html = viewArchive();
   else if (state.screen === 'track') html = lazyScreen('track', ['lib/leaflet.css', 'lib/leaflet.js', 'track.js'], 'HOI Live Location', function () { return window.TRACK ? window.TRACK.html() : ''; });
   else if (state.screen === 'sites') html = lazyScreen('sites', ['lib/leaflet.css', 'lib/leaflet.js', 'sites.js'], 'Sites Location', function () { return window.SITES ? window.SITES.html() : ''; });
-  else if (state.screen === 'awareness') html = lazyScreen('awareness', ['awareness.js'], 'HOI Awareness', function () { return window.AWARENESS ? window.AWARENESS.html() : ''; });
+  else if (state.screen === 'awareness') html = lazyScreen('awareness', ['awareness.js?v=' + (window.HOI_V || Date.now())], 'HOI Awareness', function () { return window.AWARENESS ? window.AWARENESS.html() : ''; });
   if (state.storage === 'memory' && state.screen !== 'home') {
     html = '<div class="issue bad" style="margin:8px 0"><b>التخزين المؤقت بس</b>الصور هتضيع لو قفلت التطبيق. متقفلش التطبيق قبل ما تجهّز الباكدج.</div>' + html;
   }
