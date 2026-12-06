@@ -129,20 +129,15 @@ var STEPS = [
   { id:'toolbox', folder:'Risk', title:'TBT - صورة المحاضرة', min:1, max:1,
     shoot:'صورة المحاضرة (TBT) موضح بها الأشخاص بالموقع بكامل مهماتها الشخصية.' },
   { id:'tbt_paper', folder:'Risk', title:'TBT - صورة ورقة TBT', min:1, max:1,
-    shoot:'ورقة TBT واضحة ومقروءة.' },
+    shoot:'ورقة TBT واضحة ومقروءة.',
+    checks:[
+      {id:'tb_id', q:'الرقم القومي مكتوب لكل اسم في ورقة ال TBT؟'},
+      {id:'tb_date', q:'التاريخ مكتوب لكل سطر في ورقة ال TBT؟'}
+    ] },
   { id:'driver_eval', folder:'Risk', title:'تقييم السواق', min:1, max:2,
     shoot:'ورقة تقييم السائق كاملة البنود.' },
   { id:'vehicle_check', folder:'Risk', title:'فحص العربية', min:1, max:2,
     shoot:'ورقة فحص السيارة كاملة البنود.' },
-  { id:'f100', folder:'Risk', title:'Check List', min:2, max:2, form:true,
-    shoot:'صورتين لورق التشيك ليست كاملين البنود واضحة ومقروءة.',
-    rule:'أي بند Not Comply لازم يكون متشروح في ورق الريسك. جدول المخالفات لو فاضي مش مشكلة لو الشرح في الريسك.',
-    checks:[
-      {id:'f100_explained', q:'أي بند Not Comply متشروح في ورق الريسك؟'},
-      {id:'tb_id', q:'الرقم القومي مكتوب لكل اسم في ورقة ال TBT؟'},
-      {id:'tb_date', q:'التاريخ مكتوب لكل سطر في ورقة ال TBT؟'}
-    ] },
-
   /* ---------- Site ---------- */
   { id:'site_photos', folder:'Site', title:'صور الموقع', min:4, max:10,
     shoot:'صورة بانوراما من خارج الموقع باين فيها الموقع بالكامل، وتصوير 4 زوايا مختلفة من داخل الموقع.',
@@ -171,25 +166,112 @@ var STEPS = [
    التصدير Excel/PDF، الـzip) بتشيلها لوحدها من غير أي كود تاني. */
 var NO_OFFICER = 'بدون مسؤول السلامة';
 var CHECKLIST_ID = 'f100';
-var _f100Step = null;
 function officerVal() { return String((state.meta && state.meta.officer) || '').trim(); }
 function officerNone() { return officerVal() === NO_OFFICER; }
-/* التشيك ليست بتظهر بس لما فيه مسؤول سلامة متسجل */
+/* التشيك ليست (F100) بتظهر بس لما فيه مسؤول سلامة متسجل */
 function checklistOn() { var o = officerVal(); return !!o && o !== NO_OFFICER; }
-/* التشيك ليست فورم مستقل بعد خطة الطوارئ: مطلوبة على مستوى الباكدج لو فيه مسؤول سلامة */
-function ckComplete() { if (!checklistOn()) return true; var st = stepById(CHECKLIST_ID); return !st || stepDone(st); }
-function syncChecklistStep() {
-  var at = -1, last = -1, i;
-  for (i = 0; i < STEPS.length; i++) {
-    if (STEPS[i].id === CHECKLIST_ID) at = i;
-    if (STEPS[i].folder === 'Risk') last = i;
-  }
-  if (!checklistOn()) {
-    if (at >= 0) { _f100Step = STEPS[at]; STEPS.splice(at, 1); }
-    if (state.stepId === CHECKLIST_ID) state.stepId = 'toolbox';
-  } else if (at < 0 && _f100Step) {
-    STEPS.splice(last >= 0 ? last + 1 : STEPS.length, 0, _f100Step);
-  }
+function ckComplete() { return !checklistOn() || ckMissing().length === 0; }
+function syncChecklistStep() {}
+/* ===== HOI-QHS-F100 Site Check list: 30 بند، 5 أقسام (النص زي الورقة الأصلية) ===== */
+var CK_SECTIONS = [
+  { t: '1. Personal Protective Equipment PPEs & First Aid Kit', a: 'مهمات الوقاية الشخصية و شنطة الإسعافات الأولية', items: [
+    ['Contractor`s team use proper helmets & safety shoes', 'فريق العمل يستخدم الخوذة و الحذاء المناسبين'],
+    ['Riggers use proper harness, positioner, lanyards & helmet strap', 'الريجر يستخدم حزام و حبل الوسط و ماص الصدمات وذقانة'],
+    ['PPE brands matches VF approved list', 'ماركة مهمات الوقاية الشخصية متوافقة مع فودافون'],
+    ['PPEs checked and found in a good condition', 'مهمات الوقاية الشخصية بحالة جيدة'],
+    ['PPE`s expiry dates checked and still valid', 'تاريخ مهمات الوقاية مازال صالحا'],
+    ['Goggles are being used while steel cutting in progress', 'يتم استخدام نظارات اثناء قطع الحديد'],
+    ['First aid kit found complete and in a good condition', 'شنطة الاسعافات كاملة و بحالة جيدة'] ] },
+  { t: '2. Contractor`s IDs & Certifications', a: 'كروت تعريف الشركة و الشهادات', items: [
+    ['Certified first aider staff at site', 'يوجد مسعف فى الموقع'],
+    ['At least 2 certified riggers at site in working at height case', 'يوجد 2 ريجر على الاقل فى الموقع فى حالة العمل على ارتفاعات'],
+    ['There is a qualified and certified supervisor on site.', 'يوجد شخص مؤهل ومدرب ومعتمد مسئول عن الموقع'],
+    ['Contractor`s IDs complete at site mentioning job title', 'كروت التعريف الشخصية كاملة و بها الوظيفة'],
+    ['First aider certificate found at site', 'المسعف الموجود فى الموقع لديه شهادة موثقة'],
+    ['Clamping certificate found at site', 'شهادات العمل على ارتفاعات موجودة'] ] },
+  { t: '3. Lifting Tools & Equipment', a: 'ادوات و معدات الرفع', items: [
+    ['Pulleys, hooks, etc. are of approved brands, as per roles', 'البكرات و الهوكات من الماركات متوافق عليها طبقا للمواصفات'],
+    ['Riggers use safe tool bags', 'متسلقوا الابراج يستخدمون شنطة الادوات'],
+    ['Ropes are of approved brand and in a good condition', 'الاحبال المستخدمة من مارك متفق عليها و بحالة جيدة'],
+    ['Crane certificates & calibrations available & valid', 'شهادات الونش و المعايرات موجودة و صالحة'] ] },
+  { t: '4. Site Access', a: 'الوصول إلى الموقع و القدرة على العمل بها', items: [
+    ['Site access road safe & clear', 'الطريق إلى الموقع امن وواضح'],
+    ['Site entrance/egress safe', 'الدخول و الخروج من الموقع امن'],
+    ['Access ladders & handrails checked', 'فحص السلالم و الدرابزين'],
+    ['Hazard tape is used surrounding the working area', 'شريط المخاطر مستخدم حول منطقة العمل ان احتجنا له'],
+    ['Site has safe barrier with adequate lighting for night', 'الموقع به سور و حاجز امن و اضاءة مناسبة للعمل الليلي'] ] },
+  { t: '5. Site Hazard Control', a: 'الإجراءات المتخذة لتفادى المخاطر', items: [
+    ['Risk assessment report found at site with action plans', 'استمارة تقييم المخاطر موجودة فى الموقع و بها خطط العمل'],
+    ['In case of more hazardous sites, there is an approved method statement', 'فى حالة وجود مواقع عمل خطرة لابد من وجود تصريح عمل'],
+    ['Electrical connections are secured', 'وصلات الكهرباء مؤمنة'],
+    ['Site Supervisor certified to provide the risk assessment report', 'مسئول الموقع معتمد لعمل استمارة تقييم المخاطر'],
+    ['Safety rails/wires are aligned together allowing safe climbing', 'الويرات و القضبان مثبتة بشكل يسمح بتسلق امن'],
+    ['Emergency plan & emergency contact numbers found at site', 'خطة و ارقام الطوارئ موجودة فى الموقع'],
+    ['Fire escape route and doors are mentioned and kept unobstructed', 'ممرات الهروب و الطوارئ مذكورة و غير متأثرة بأى عقبات او عوارض'],
+    ['Fire extinguisher at the site calibrated and sealed', 'طفاية الحريق معايرة و مختومة'] ] }
+];
+var CK_CH = ['مطابقة', 'غير مطابقة', 'غير ذلك'];   /* Comply / Not Comply / N/A زي الورقة */
+function ckEnsure() { var r = riskEnsure(); r.ck = r.ck || {}; r.ck.a = r.ck.a || {}; r.ck.c = r.ck.c || {}; return r.ck; }
+function ckAll() { var o = []; CK_SECTIONS.forEach(function (s, si) { s.items.forEach(function (it, ii) { o.push({ k: (si + 1) + '.' + (ii + 1), s: s, en: it[0], ar: it[1] }); }); }); return o; }
+function ckMissing() {
+  var ck = ckEnsure(), m = [];
+  ckAll().forEach(function (x) {
+    var v = ck.a[x.k];
+    if (!v) m.push({ k: x.k, why: 'من غير إجابة' });
+    else if (v === 'bad' && !String(ck.c[x.k] || '').trim()) m.push({ k: x.k, why: 'غير مطابق من غير تعليق' });
+  });
+  return m;
+}
+function ckSet(k, v) {
+  var ck = ckEnsure();
+  if (ck.a[k] === v) delete ck.a[k]; else ck.a[k] = v;
+  persistKV();
+  var y = window.pageYOffset; render(); window.scrollTo(0, y);
+}
+function viewCk() {
+  var ck = ckEnsure(), all = ckAll();
+  var done = all.filter(function (x) { return ck.a[x.k]; }).length;
+  var h = '<button type="button" class="btn ghost" data-act="open-f99" style="min-height:44px;margin-bottom:10px">→ خطة الطوارئ F99</button>';
+  h += '<h1>Safety Checklist</h1><p class="sub">HOI-QHS-F100 · كل البنود إجبارية · التعليق إجباري مع «غير مطابقة»</p>';
+  h += '<div class="progress"><i style="width:' + Math.round(done / all.length * 100) + '%"></i></div>';
+  h += '<p class="sub">' + done + ' من ' + all.length + ' بند اتجاوب</p>';
+  var cur = -1;
+  all.forEach(function (x) {
+    var si = parseInt(x.k, 10);
+    if (si !== cur) { cur = si; h += '<h2 style="margin:18px 0 4px">' + esc(x.s.t) + '</h2><p class="sub" style="margin:0 0 4px">' + esc(x.s.a) + '</p>'; }
+    var v = ck.a[x.k] || '';
+    h += '<div class="rcard' + (v ? ' ans-' + v : '') + '" id="ck' + x.k.replace('.', '_') + '"><div class="rmain">' +
+      '<div class="rhd"><span class="rnum" style="width:34px;border-radius:13px">' + x.k + '</span><b dir="ltr" style="text-align:left;font-size:14px">' + esc(x.en) + '</b></div>' +
+      '<div style="margin-top:4px">' + esc(x.ar) + '</div>';
+    if (v === 'bad') {
+      h += '<div class="field" style="margin-top:8px"><label>التعليقات و الاجراءات التصحيحية (إجباري)</label>' +
+        '<textarea data-ckc="' + x.k + '" placeholder="اكتب المخالفة والإجراء التصحيحي">' + esc(ck.c[x.k] || '') + '</textarea></div>';
+    }
+    h += '</div><div class="rside"><div class="rstick">' + CK_CH.map(function (c, i) {
+      var key = RISK_KEYS[i], on = v === key;
+      return '<button type="button" class="rch ' + (on ? 'on ' + key : '') + '" data-act="ck-set" data-k="' + x.k + '" data-v="' + key + '">' +
+        '<span class="rbx">' + (on ? '✓' : '') + '</span><span class="rtx">' + c + '</span></button>';
+    }).join('') + '</div></div></div>';
+  });
+  var bads = all.filter(function (x) { return ck.a[x.k] === 'bad'; });
+  h += '<div class="card"><h2 style="margin-top:0">Violation / مخالفة · Corrective Actions / اجراءات تصحيحية</h2>';
+  if (!bads.length) h += '<p class="sub">مفيش مخالفات لحد دلوقتي.</p>';
+  bads.forEach(function (x) { h += '<div class="issue bad"><b>' + x.k + ' · ' + esc(x.ar) + '</b>' + esc(ck.c[x.k] || '— من غير تعليق —') + '</div>'; });
+  h += '</div>';
+  h += '<div class="btn-row" style="margin-top:14px"><button type="button" class="btn" data-act="ck-done">كمّل للخطوات ←</button></div>';
+  h += '<div style="height:60px"></div>';
+  return h;
+}
+function ckTextLines() {
+  if (!checklistOn()) return ['Safety Checklist HOI-QHS-F100: لا ينطبق (بدون مسؤول السلامة)'];
+  var ck = ckEnsure(), L = [], c = { ok: 0, bad: 0, na: 0, none: 0 };
+  ckAll().forEach(function (x) { c[ck.a[x.k] || 'none']++; });
+  L.push('Safety Checklist HOI-QHS-F100 · مطابقة: ' + c.ok + ' · غير مطابقة: ' + c.bad + ' · غير ذلك: ' + c.na + (c.none ? ' · من غير إجابة: ' + c.none : '') + '');
+  ckAll().forEach(function (x) {
+    var v = ck.a[x.k], i = RISK_KEYS.indexOf(v);
+    L.push('F100 ' + x.k + '. ' + x.ar + ' (' + x.en + ') -> ' + (i >= 0 ? CK_CH[i] : '-') + (v === 'bad' && ck.c[x.k] ? ' | ' + String(ck.c[x.k]).trim() : ''));
+  });
+  return L;
 }
 
 /* ---------------- state ---------------- */
@@ -783,11 +865,6 @@ function viewSteps() {
   html += '<h1>الخطوات</h1>';
   html += '<div class="progress"><i style="width:' + Math.round(doneSteps() / listSteps().length * 100) + '%"></i></div>';
   html += '<p class="sub">' + doneSteps() + ' من ' + listSteps().length + ' خطوة خلصت' + (miss ? ' · ناقص ' + miss : ' · كله تمام') + '</p>';
-  if (!checklistOn()) {
-    html += '<p class="sub" style="margin-top:-6px">' + (officerNone()
-      ? 'خطوة التشيك ليست مستبعدة من الباكدج (مسؤول السلامة: ' + esc(NO_OFFICER) + ').'
-      : 'خطوة التشيك ليست بتظهر غير لما تختار مسؤول سلامة في بداية الباكدج.') + '</p>';
-  }
   html += '<div class="btn-row"><button type="button" class="btn secondary" data-act="open-risk">تقييم المخاطر</button></div><div class="btn-row"><button type="button" class="btn secondary" data-act="open-f99">خطة طوارئ الموقع F99</button></div>';
 
   FOLDERS.forEach(function (f) {
@@ -810,19 +887,6 @@ function viewSteps() {
   });
   html += '<div class="btn-row" style="margin-top:20px"><button type="button" class="btn" data-nav="export">جهّز الباكدج</button></div>';
   return html;
-}
-
-function viewCk() {
-  state.stepId = CHECKLIST_ID;
-  var st = stepById(CHECKLIST_ID);
-  if (!st) return '<p>جاري التحميل...</p>';
-  var h = viewStep();
-  h = h.replace(/<button type="button" class="btn ghost" data-nav="steps"[^>]*>[^<]*<\/button>/, '<button type="button" class="btn ghost" data-act="open-f99" style="min-height:44px;margin-bottom:10px">→ خطة الطوارئ F99</button>');
-  var ok = stepDone(st);
-  h = h.replace(/<button type="button" class="btn ghost" data-act="open-step"[^>]*>[^<]*<\/button>/,
-    ok ? '<button type="button" class="btn" data-act="ck-done">كمّل للخطوات ←</button>'
-       : '<button type="button" class="btn ghost" disabled>صوّر الصورتين الأول</button>');
-  return h;
 }
 
 function viewStep() {
@@ -1110,7 +1174,12 @@ function bindEvents() {
       startCapture(rsid);
     }
     else if (act === 'print-share') { doPrintShare(); }
-    else if (act === 'ck-done') { state.screen = 'steps'; render(); }
+    else if (act === 'ck-set') { ckSet(t.getAttribute('data-k'), t.getAttribute('data-v')); }
+    else if (act === 'ck-done') {
+      var ckm = ckMissing();
+      if (ckm.length) { toast('ناقص بند ' + ckm[0].k + ': ' + ckm[0].why + (ckm.length > 1 ? ' (و' + (ckm.length - 1) + ' كمان)' : '')); var ce = document.getElementById('ck' + ckm[0].k.replace('.', '_')); if (ce) ce.scrollIntoView({ block: 'center' }); }
+      else { state.screen = 'steps'; render(); }
+    }
     else if (act === 'no-officer') {
       state.meta.officer = NO_OFFICER;
       persistKV();
@@ -1248,6 +1317,14 @@ function bindEvents() {
   });
 }
 
+document.addEventListener('input', function (e) {
+  var el = e.target;
+  if (el && el.getAttribute && el.getAttribute('data-ckc')) {
+    ckEnsure().c[el.getAttribute('data-ckc')] = el.value;
+    clearTimeout(ckEnsure._t); ckEnsure._t = setTimeout(persistKV, 500);
+  }
+});
+
 function go(screen) {
   if (screen === 'steps' && state.screen === 'start') saveMeta();
   state.screen = screen;
@@ -1263,11 +1340,7 @@ function saveMeta() {
     state.meta.section = g('f_section') || 'Civil';
     state.meta.date = g('f_date') || todayISO();
     state.meta.engineer = g('f_engineer').trim();
-    var _prevOff = String(state.meta.officer || '').trim();
     state.meta.officer = g('f_officer').trim();
-    if (_prevOff !== NO_OFFICER && state.meta.officer === NO_OFFICER && shotsFor(CHECKLIST_ID).length) {
-      toast('خطوة التشيك ليست اتشالت من الباكدج («' + NO_OFFICER + '»). الصور اللي اتصورتها قبل كده هتفضل جوه الباكدج.');
-    }
     state.meta.driver = g('f_driver').trim();
     state.meta.plate = g('f_plate').trim();
     state.meta.gov = g('f_gov').trim();
@@ -1700,6 +1773,7 @@ async function doBuild() {
     ]);
     entries.push({ path: folder + '/REPORT.xlsx', blob: res[0], date: new Date() });
     try { var rp = await RiskPdf.build(); entries.push({ path: folder + '/RISK-ASSESSMENT.pdf', blob: rp, date: new Date() }); } catch (er) {}
+    if (checklistOn()) { try { var kp = await F100Pdf.build(); entries.push({ path: folder + '/F100-CHECKLIST.pdf', blob: kp, date: new Date() }); } catch (er) {} }
     try { var fp = await F99Pdf.build(); entries.push({ path: folder + '/F99-EMERGENCY-PLAN.pdf', blob: fp, date: new Date() }); } catch (er) {}
     try { var sk = riskEnsure().f99.sketch; if (sk) entries.push({ path: folder + '/F99-SKETCH.png', blob: await (await fetch(sk)).blob(), date: new Date() }); } catch (er) {}
     if (res[1]) entries.push({ path: folder + '/REPORT.pdf', blob: res[1], date: new Date() });
@@ -1868,6 +1942,7 @@ function sendSummary() {
     var ck = state.checks[st.id] || {};
     (st.checks || []).forEach(function (c) { if (ck[c.id] === false) issues.push(c.q); });
   });
+  if (checklistOn()) ckAll().forEach(function (x) { if (ckEnsure().a[x.k] === 'bad') issues.push('F100 ' + x.k + ' ' + x.ar + ' - ' + String(ckEnsure().c[x.k] || '').trim().slice(0, 120)); });
   return {
     site: String(state.meta.siteName || '').trim().slice(0, 30),
     section: state.meta.section || '',

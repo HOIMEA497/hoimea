@@ -484,7 +484,7 @@ function riskNew() {
 function riskEnsure() {
   var r = state.risk;
   if (!r || typeof r !== 'object') r = state.risk = riskNew();
-  r.a = r.a || {}; r.t = r.t || {}; r.extra = r.extra || [];
+  r.a = r.a || {}; r.t = r.t || {}; r.extra = r.extra || []; r.ck = r.ck || { a: {}, c: {} };
   r.sig = r.sig || { sup: '', safe: '' };
   if (!r.f99 || typeof r.f99 !== 'object') r.f99 = {}; var d99 = riskNew().f99; Object.keys(d99).forEach(function (k) { if (r.f99[k] === undefined) r.f99[k] = d99[k]; });
   if (!Array.isArray(r.f99.strokes)) r.f99.strokes = [];
@@ -882,7 +882,7 @@ function riskTextLines() {
   r.extra.forEach(function (e, k) {
     if (e && String(e.h || '').trim()) L.push('إجراء تصحيحي ' + (k + 1) + ': ' + String(e.h).trim() + (String(e.c || '').trim() ? ' | التحكم: ' + String(e.c).trim() : '') + ' · صور: ' + countFor('rkx' + (k + 1)));
   });
-  return L;
+  return L.concat(ckTextLines());
 }
 function f99Lines() {
   var f = riskEnsure().f99, m = state.meta;
@@ -1170,6 +1170,133 @@ var F99Pdf = (function () {
     g.strokeStyle = '#000'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(M, H - 42); g.lineTo(W - M, H - 42); g.stroke();
     txt('Document #: HOI-QHS-F99      Issue Date:01.07.2024      Version #: 01      Revision #: 00', M, H - 30, 9, 'left');
     return await RiskPdf.makePdf([c], W, H);
+  }
+  return { build: build };
+})();
+
+/* ============================================================
+   F100-CHECKLIST.pdf: Letter طولي، زي ورقة HOI-QHS-F100 (Safety Checklist)
+   ============================================================ */
+var F100Pdf = (function () {
+  var W = 612, H = 792, K = 2, M = 30, BLUE = '#b4c6e7', BORDER = '#000';
+  var FONT = '"Tahoma","Noto Naskh Arabic","Droid Arabic Naskh","Segoe UI",sans-serif';
+  var COLS = [34, 270, 50, 56, 44, 98];   /* من الشمال لليمين زي الورقة: Serial, Check, Comply, Not Comply, N/A, Comments */
+  var TW = COLS.reduce(function (a, b) { return a + b; }, 0);
+  var g, pages, y;
+  function txt(s, x, yy, sz, al, b, col) { g.font = (b ? 'bold ' : '') + sz + 'px ' + FONT; g.fillStyle = col || '#000'; g.textAlign = al || 'center'; g.fillText(String(s == null ? '' : s), x, yy); }
+  function wrap(s, maxW, sz, b) {
+    g.font = (b ? 'bold ' : '') + sz + 'px ' + FONT;
+    var words = String(s == null ? '' : s).split(/\s+/), lines = [], cur = '';
+    words.forEach(function (w) { var t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; });
+    if (cur) lines.push(cur);
+    return lines.length ? lines : [''];
+  }
+  function box(x, yy, w, h, fill) {
+    if (fill) { g.fillStyle = fill; g.fillRect(x, yy, w, h); }
+    g.strokeStyle = BORDER; g.lineWidth = 0.7; g.strokeRect(x, yy, w, h);
+  }
+  function newPage() {
+    var c = document.createElement('canvas'); c.width = W * K; c.height = H * K;
+    g = c.getContext('2d'); g.scale(K, K); g.direction = 'rtl'; g.textBaseline = 'middle';
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    pages.push(c); y = 30;
+    txt('Document #: HOI-QHS-F100      Issue Date:01.07.2024      Version #: 01      Revision #: 00', M, H - 24, 8, 'left');
+  }
+  function need(h) { if (y + h > H - 40) newPage(); }
+  function secBar(sec) {
+    need(22 + 30 + 24);
+    box(M, y, TW, 20, BLUE);
+    txt(sec.t, M + 8, y + 10, 10, 'left', true);
+    txt(sec.a, M + TW - 8, y + 10, 10, 'right', true);
+    y += 20;
+    colHead();
+  }
+  function colHead() {
+    var h = 26, x = M, en = ['Serial', 'Check', 'Comply', 'Not Comply', 'N/A', 'Comments& Corrective'];
+    var ar = ['التسلسل', 'الفحص', 'مطابقة', 'غير مطابقة', 'غير ذلك', 'التعليقات و الاجراءات التصحيحية'];
+    for (var i = 0; i < 6; i++) {
+      box(x, y, COLS[i], h, BLUE);
+      var s = i === 5 ? 6.2 : 7.5;
+      txt(en[i], x + COLS[i] / 2, y + 8, s, 'center', false);
+      txt(ar[i], x + COLS[i] / 2, y + 18, s, 'center', false);
+      x += COLS[i];
+    }
+    y += h;
+  }
+  function tick(cx, cy, key) {
+    var col = key === 'bad' ? '#dc2626' : key === 'na' ? '#64748b' : '#16a34a';
+    g.fillStyle = col; g.fillRect(cx - 5, cy - 5, 10, 10);
+    g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(cx - 3, cy); g.lineTo(cx - 0.8, cy + 2.6); g.lineTo(cx + 3.4, cy - 2.6); g.stroke();
+  }
+  function itemRow(sec, ii, k, ck) {
+    var it = sec.items[ii], v = ck.a[k] || '', cm = v === 'bad' ? String(ck.c[k] || '').trim() : '';
+    var en = wrap(it[0], COLS[1] - 8, 8), ar = wrap(it[1], COLS[1] - 8, 8);
+    var cl = cm ? wrap(cm, COLS[5] - 6, 6.6) : [];
+    var h = Math.max((en.length + ar.length) * 10 + 6, cl.length * 8 + 6, 22);
+    need(h);
+    var x = M;
+    for (var i = 0; i < 6; i++) { box(x, y, COLS[i], h); x += COLS[i]; }
+    txt(String(ii + 1), M + COLS[0] / 2, y + h / 2, 9, 'center');
+    var cx0 = M + COLS[0] + COLS[1] / 2, ty = y + h / 2 - ((en.length + ar.length - 1) * 10) / 2;
+    en.forEach(function (l, n) { txt(l, cx0, ty + n * 10, 8, 'center'); });
+    ar.forEach(function (l, n) { txt(l, cx0, ty + (en.length + n) * 10, 8, 'center'); });
+    var keys = ['ok', 'bad', 'na'], px = M + COLS[0] + COLS[1];
+    for (var j = 0; j < 3; j++) { if (v === keys[j]) tick(px + COLS[2 + j] / 2, y + h / 2, keys[j]); px += COLS[2 + j]; }
+    var cxr = M + TW - COLS[5] + COLS[5] - 3;
+    cl.forEach(function (l, n) { txt(l, cxr, y + 7 + n * 8, 6.6, 'right'); });
+    y += h;
+  }
+  function violations(ck) {
+    var bads = [];
+    ckAll().forEach(function (x) { if (ck.a[x.k] === 'bad') bads.push(x); });
+    var n = Math.max(7, bads.length), half = TW / 2;
+    need(20 + 34);
+    box(M, y, half, 18, BLUE); txt('Violation / مخالفة', M + half / 2, y + 9, 9, 'center');
+    box(M + half, y, half, 18, BLUE); txt('Corrective Actions / اجراءات تصحيحية', M + half + half / 2, y + 9, 9, 'center');
+    y += 18;
+    for (var i = 0; i < n; i++) {
+      var b = bads[i], vl = b ? wrap(b.k + '  ' + b.ar, half - 30, 8) : [], cl = b ? wrap(String(ck.c[b.k] || ''), half - 12, 8) : [];
+      var h = Math.max(b ? Math.max(vl.length, cl.length) * 10 + 8 : 34, 34);
+      need(h);
+      box(M, y, half, h); box(M + half, y, half, h);
+      txt((i + 1) + '.', M + 10, y + 12, 10, 'left');
+      vl.forEach(function (l, k) { txt(l, M + half - 6, y + 12 + k * 10, 8, 'right'); });
+      cl.forEach(function (l, k) { txt(l, M + TW - 6, y + 12 + k * 10, 8, 'right'); });
+      y += h;
+    }
+    need(40);
+    var sw = TW / 2, lw = 96;
+    box(M, y, lw, 34, BLUE); box(M + lw, y, sw - lw, 34);
+    txt('Hoi Supervision', M + lw / 2, y + 10, 8, 'center'); txt('Signature', M + lw / 2, y + 20, 8, 'center'); txt('توقيع مشرف هوى', M + lw / 2, y + 29, 8, 'center');
+    box(M + sw, y, lw + 8, 34, BLUE); box(M + sw + lw + 8, y, sw - lw - 8, 34);
+    txt('Safety Officer Signature', M + sw + (lw + 8) / 2, y + 12, 7.5, 'center'); txt('توقيع مسئول السلامة و الصحة', M + sw + (lw + 8) / 2, y + 25, 7.5, 'center');
+    y += 34;
+  }
+  function loadImg(src) { return new Promise(function (res) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = src; }); }
+  async function build() {
+    var ck = ckEnsure(), m = state.meta;
+    pages = []; newPage();
+    var logo = await loadImg('icons/logo.png');
+    if (logo) { var lh = 34, lw2 = lh * logo.width / logo.height; g.drawImage(logo, M, y, lw2, lh); }
+    y += 42;
+    box(M, y, TW, 20, BLUE); txt('Safety Checklist', M + TW / 2, y + 10, 13, 'center', true); y += 20;
+    var q = TW / 4, lab = [['Site ID/رقم الموقع', m.siteName], ['Date/التاريخ', fmtDate(m.date || todayISO())], ['Type of site/نوع الموقع', m.type], ['Activity/النشاط', m.activity]];
+    lab.forEach(function (c, i) {
+      var x = M + i * q;
+      box(x, y, q, 34);
+      txt(c[0], x + q / 2, y + 8, 7.5, 'center', true);
+      var sz = 9, t = String(c[1] || ''); g.font = sz + 'px ' + FONT;
+      while (g.measureText(t).width > q - 8 && sz > 5.5) { sz -= 0.5; g.font = sz + 'px ' + FONT; }
+      txt(t, x + q / 2, y + 23, sz, 'center');
+    });
+    y += 34;
+    CK_SECTIONS.forEach(function (sec, si) {
+      secBar(sec);
+      sec.items.forEach(function (it, ii) { itemRow(sec, ii, (si + 1) + '.' + (ii + 1), ck); });
+    });
+    y += 6;
+    violations(ck);
+    return await RiskPdf.makePdf(pages, W, H);
   }
   return { build: build };
 })();
