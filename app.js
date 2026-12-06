@@ -699,6 +699,7 @@ function idbClear(store) {
 async function persistKV() {
   if (!db) return;
   await idbPut('kv', { meta: state.meta, checks: state.checks, notes: state.notes, skip: state.skip, globalNote: state.globalNote, risk: state.risk }, 'state');
+  _pendEdits = 0;
 }
 
 /* ---------------- الباكدج: قائمة صوره وإقفاله ---------------- */
@@ -890,6 +891,8 @@ function lazyScreen(name, files, title, get) {
 }
 
 function render() {
+  if (render._last !== state.screen) { render._last = state.screen; _pendEdits = 0; }
+
   syncChecklistStep();
   if (['steps','step','export','report','ck'].indexOf(state.screen) >= 0 && !riskComplete()) { state.screen = 'risk'; toast('كمّل تقييم المخاطر الأول: كل البنود إجبارية'); }
   if (['steps','step','export','report','ck'].indexOf(state.screen) >= 0 && !f99Complete()) { state.screen = 'f99'; toast('كمّل خطة الطوارئ F99 الأول: إلزامية'); }
@@ -940,6 +943,23 @@ function render() {
   suspNotes();
 }
 
+/* ---------- زرار «الرجوع» لبيانات الموقع في شاشات الفورمات ---------- */
+var _pendEdits = 0;
+var FORM_SCREENS = ['risk', 'f99', 'f99s', 'ck', 'tbt', 'drv', 'veh'];
+function pendEditsMark() { _pendEdits++; }
+function flushEdits() {
+  try { saveMeta(); } catch (e) {}
+  try { persistKV(); } catch (e) {}
+  _pendEdits = 0;
+}
+function backToSite() {
+  if (_pendEdits > 0 && !window.confirm('فيه تعديلات لسه مش متحفظة. ترجع لبيانات الموقع؟')) return;
+  flushEdits();
+  state.screen = 'start';
+  render();
+  window.scrollTo(0, 0);
+}
+
 function renderTop() {
   var tb = document.querySelector('.topbar');
   if (tb) tb.style.display = state.screen === 'home' ? 'none' : 'flex';
@@ -947,7 +967,16 @@ function renderTop() {
   var d = doneSteps();
   var tbk = document.getElementById('topback');
   if (officerNone() && !apprState().loaded && !apprState().busy) apprLoad();
-  if (tbk) tbk.style.display = ['start','risk','f99','f99s','steps','step','report','export','archive'].indexOf(state.screen) >= 0 ? '' : 'none';
+  if (tbk) {
+    var isForm = FORM_SCREENS.indexOf(state.screen) >= 0;
+    tbk.style.display = (isForm || ['start','steps','step','report','export','archive'].indexOf(state.screen) >= 0) ? '' : 'none';
+    var wantNav = isForm ? 'site-data' : 'home';
+    if (tbk.getAttribute('data-nav') !== wantNav) {
+      tbk.setAttribute('data-nav', wantNav);
+      tbk.setAttribute('aria-label', isForm ? 'الرجوع لبيانات الموقع' : 'القائمة الرئيسية');
+      tbk.innerHTML = '<span class="ar">→ </span>' + (isForm ? 'الرجوع' : 'الرئيسية');
+    }
+  }
   if (['home','matrix','ppe','start','risk','f99','f99s'].indexOf(state.screen) >= 0) { $topstat.textContent = ''; return; }
   $topstat.innerHTML = '<span class="mono">' + n + '</span> صورة · <span class="mono">' + d + '/' + listSteps().length + '</span> خطوة';
 }
@@ -1445,6 +1474,7 @@ function bindEvents() {
     if (nav) {
       if (nav === 'report-flow') { state.screen = state.shots.length ? 'steps' : 'start'; render(); return; }
       if (nav === 'home') { state.screen = 'home'; render(); return; }
+      if (nav === 'site-data') { backToSite(); return; }
       go(nav); return;
     }
     var act = t.getAttribute('data-act');
@@ -3023,3 +3053,9 @@ function viewPPE() {
     (CONFIG.dataUrl ? '<div class="btn-row"><button type="button" class="btn ghost" data-act="data-refresh" data-kind="ppe">تحديث البيانات من السيرفر</button></div>' : '') +
     '<p class="sub" style="margin:14px 2px 24px">' + (src.seed ? 'بيانات محفوظة جوه التطبيق' : 'البيانات من ملف ' + esc(src.source || '')) + ' · آخر تحديث ' + esc(src.updated || '') + '</p>';
 }
+
+/* أي كتابة في شاشات الفورمات أو بيانات الموقع بتتحسب تعديل معلّق لحد ما persistKV يخلص */
+document.addEventListener('input', function () {
+  var sc = state.screen;
+  if (sc === 'start' || FORM_SCREENS.indexOf(sc) >= 0) pendEditsMark();
+}, true);
