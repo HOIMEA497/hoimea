@@ -886,7 +886,7 @@ function riskTextLines() {
   r.extra.forEach(function (e, k) {
     if (e && String(e.h || '').trim()) L.push('إجراء تصحيحي ' + (k + 1) + ': ' + String(e.h).trim() + (String(e.c || '').trim() ? ' | التحكم: ' + String(e.c).trim() : '') + ' · صور: ' + countFor('rkx' + (k + 1)));
   });
-  return L.concat(ckTextLines()).concat(tbtTextLines()).concat(drvTextLines()).concat(vehTextLines());
+  return L.concat(ckTextLines()).concat(tbtTextLines()).concat(drvTextLines()).concat(vehTextLines()).concat(apprTextLines());
 }
 function f99Lines() {
   var f = riskEnsure().f99, m = state.meta;
@@ -1361,7 +1361,7 @@ var TBTFormPdf = (function () {
       var a = t.att[r] || { n: '', id: '', d: '' };
       need(20);
       x = M;
-      var vals = ['', a.id, a.d, a.n];
+      var vals = ['', (a.id || (typeof mxNid === 'function' ? mxNid(a.n) : '')), (state.meta.date || ''), a.n];
       for (var j = 0; j < 4; j++) { box(x, y, ac[j], 20); if (vals[j]) txt(vals[j], x + ac[j] / 2, y + 10, 8, 'center'); x += ac[j]; }
       y += 20;
     }

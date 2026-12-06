@@ -253,6 +253,7 @@ function viewCk() {
   h += '<div style="height:60px"></div>';
   return h;
 }
+function apprHookLines() { return apprTextLines(); }
 function ckTextLines() {
   if (!checklistOn()) return ['Safety Checklist HOI-QHS-F100: لا ينطبق (بدون مسؤول السلامة)'];
   var ck = ckEnsure(), L = [], c = { ok: 0, bad: 0, na: 0, none: 0 };
@@ -296,6 +297,9 @@ function tbtEnsure() {
   var t = r.tbt;
   ['site', 'date', 'time', 'incharge', 'subj', 'comments'].forEach(function (k) { if (typeof t[k] !== 'string') t[k] = ''; });
   if (!Array.isArray(t.att) || !t.att.length) t.att = [{ n: '', id: '', d: '' }];
+  /* رقم الموقع والتاريخ بيتاخدوا من الباكدج نفسه */
+  if (!String(t.site || '').trim() && state.meta && state.meta.siteName) t.site = state.meta.siteName;
+  if (!String(t.date || '').trim() && state.meta && state.meta.date) t.date = state.meta.date;
   return t;
 }
 function tbtMissing() {
@@ -307,8 +311,7 @@ function tbtMissing() {
   var named = t.att.filter(function (a) { return String(a.n || '').trim(); });
   if (!named.length) m.push('اسم حاضر واحد على الأقل');
   named.forEach(function (a, i) {
-    if (!String(a.id || '').trim()) m.push('الرقم القومي للحاضر ' + (i + 1));
-    if (!String(a.d || '').trim()) m.push('تاريخ الحاضر ' + (i + 1));
+    if (!String(a.id || mxNid(a.n) || '').trim()) m.push('الرقم القومي للحاضر ' + (i + 1));
   });
   if (!String(t.subj || '').trim()) m.push('الموضوع');
   return m;
@@ -381,21 +384,30 @@ function shotThumbs(stepId) {
 function viewTbt() {
   var t = tbtEnsure(), m = tbtMissing(), pics = shotsFor(TBT_PIC_STEP).length;
   var names = teamList();
-  var h = formHead('open-ck', 'Safety Checklist', 'Toolbox Talk', 'HOI-QHS-F100 · محاضرة السلامة · الحاضرين والموضوع وصورتين الورقة إجباريين');
-  h += '<p class="sub">' + (m.length ? 'ناقص ' + m.length + ': ' + m.slice(0, 3).join(' · ') : 'الفورمة مكتملة') + (pics < 2 ? ' · صور التيم ' + pics + '/2' : ' · صور التيم 2/2') + '</p>';
-  h += '<div class="card"><div class="field"><label>رقم الموقع</label><input data-tbtf="site" value="' + esc(t.site) + '" placeholder="0094"></div>' +
-    '<div class="field"><label>التاريخ</label><input data-tbtf="date" value="' + esc(t.date) + '" placeholder="YYYY-MM-DD"></div>' +
+  var h = formHead('open-ck', 'Safety Checklist', 'محاضرة السلامة والحاضرين', '');
+  var people = [];
+  try {
+    people = mxEngineers(state.meta.contractor || '', mxDept(state.meta.section)).concat(mxTeamList(state.meta.contractor || '', mxDept(state.meta.section))).concat(mxSafetyList());
+  } catch (e) { people = []; }
+  if (t.incharge && people.indexOf(t.incharge) < 0) people = [t.incharge].concat(people);
+  people = people.filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+  h += '<div class="card"><div class="field"><label>رقم الموقع</label><input value="' + esc(state.meta.siteName || t.site) + '" readonly></div>' +
+    '<div class="field"><label>التاريخ</label><input value="' + esc(state.meta.date || t.date) + '" readonly></div>' +
     '<div class="field"><label>الوقت</label><input data-tbtf="time" value="' + esc(t.time) + '" placeholder="10:30"></div>' +
-    '<div class="field"><label>الشخص المسؤول</label><input data-tbtf="incharge" value="' + esc(t.incharge) + '" placeholder="اسم المسؤول"></div></div>';
+    '<div class="field"><label>الشخص المسؤول</label><input data-tbtf="incharge" list="tbtpeople" value="' + esc(t.incharge) + '" placeholder="اختار أو اكتب اسم"></div>' +
+    '<datalist id="tbtpeople">' + people.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist></div>';
   h += '<h2 style="margin:18px 0 4px">Attendance Persons / الحاضرين</h2>';
   h += '<datalist id="tbtnames">' + names.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
+  var allNames = people.concat(teamList()).filter(function (v, i, arr) { return v && arr.indexOf(v) === i; });
   t.att.forEach(function (a, i) {
+    var auto = mxNid(a.n);
+    var nid = a.id || auto;
     h += '<div class="card" style="padding:10px"><div class="rhd"><b>حاضر ' + (i + 1) + '</b>' +
       (t.att.length > 1 ? '<button type="button" class="btn ghost" data-act="tbt-del" data-i="' + i + '" style="min-height:32px;padding:2px 10px">حذف</button>' : '') + '</div>' +
-      '<div class="field"><label>الاسم</label><input data-att="' + i + ':n" list="tbtnames" value="' + esc(a.n) + '" placeholder="اسم الحاضر"></div>' +
-      '<div class="field"><label>بطاقة الرقم القومي</label><input data-att="' + i + ':id" value="' + esc(a.id) + '" inputmode="numeric" placeholder="14 رقم"></div>' +
-      '<div class="field"><label>التاريخ</label><input data-att="' + i + ':d" value="' + esc(a.d) + '" placeholder="YYYY-MM-DD"></div></div>';
+      '<div class="field"><label>الاسم</label><input data-att="' + i + ':n" list="tbtall" value="' + esc(a.n) + '" placeholder="اختار أو اكتب اسم"></div>' +
+      '<div class="field"><label>بطاقة الرقم القومي</label><input data-att="' + i + ':id" value="' + esc(nid) + '" inputmode="numeric" placeholder="14 رقم"' + (auto ? ' readonly' : '') + '></div></div>';
   });
+  h += '<datalist id="tbtall">' + allNames.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
   h += '<div class="btn-row"><button type="button" class="btn secondary" data-act="tbt-add">+ أضف حاضر</button></div>';
   h += '<div class="card" style="margin-top:12px"><div class="field"><label>الموضوع</label><textarea data-tbtf="subj" placeholder="موضوع المحاضرة">' + esc(t.subj) + '</textarea></div>' +
     '<div class="field"><label>التعليقات</label><textarea data-tbtf="comments" placeholder="تعليقات">' + esc(t.comments) + '</textarea></div></div>';
@@ -463,6 +475,101 @@ function vehTextLines() {
   return L;
 }
 
+/* ===== اعتماد الشغل من فريق السلامة (Work Approval) =====
+   الباكدج «بدون مسؤول السلامة»: خطوة صور الشغل بتتقفل لحد ما الأدمن يعتمد. */
+var APPROVER_ROLES = ['admin'];
+function isApprover() { var h = HOIAUTH(); return !!h && APPROVER_ROLES.indexOf(String(h.role || '')) >= 0; }
+function apprKey() { return String((state.meta && state.meta.siteName) || '').replace(/[\s\-_]+/g, '').toLowerCase(); }
+function apprPkgId() {
+  var m = state.meta || {};
+  return [apprKey() || 'nos', String(m.date || '').replace(/[^0-9]/g, ''), String(m.section || '').replace(/\s+/g, '')].join('-');
+}
+function apprState() { if (!state.appr) state.appr = { status: '', comment: '', at: '', by: '', cycle: 1, loaded: false, busy: false, list: null }; return state.appr; }
+function workLocked() { return officerNone() && apprState().status !== 'approved'; }
+function apprFetch(q, opts) {
+  var h = HOIAUTH();
+  if (!h) return Promise.reject(new Error('nologin'));
+  opts = opts || {};
+  opts.headers = Object.assign({ 'x-app-ver': APP_VER, 'x-user-token': h.token }, opts.headers || {});
+  opts.cache = 'no-store';
+  return fetch(CONFIG.dataUrl + '?approve=' + q, opts).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); });
+}
+function apprLoad() {
+  if (!officerNone()) { apprState().loaded = true; return Promise.resolve(); }
+  var a = apprState();
+  return apprFetch('status&pkg=' + encodeURIComponent(apprPkgId())).then(function (j) {
+    a.status = String((j && j.status) || '');
+    a.comment = String((j && j.comment) || '');
+    a.at = String((j && j.decided_at) || '');
+    a.by = String((j && j.decided_by_name) || '');
+    a.cycle = Number((j && j.cycle) || 1);
+    a.loaded = true;
+    render();
+  }).catch(function () { a.loaded = true; });
+}
+function apprSubmit() {
+  var a = apprState();
+  if (a.busy) return;
+  a.busy = true; render();
+  apprFetch('submit', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ pkg: apprPkgId(), site: state.meta.siteName || '', site_key: apprKey(), officer: state.meta.officer || '', section: state.meta.section || '', date: state.meta.date || '' })
+  }).then(function (j) { a.status = String((j && j.status) || 'pending'); a.busy = false; toast('طلب الاعتماد اتبعت لفريق السلامة'); render(); })
+    .catch(function () { a.busy = false; toast('الطلب مش اتبعت - جرب تاني'); render(); });
+}
+function apprDecide(pkg, status, comment) {
+  if (status === 'commented' && !String(comment || '').trim()) { toast('التعليق إجباري مع Comment'); return; }
+  apprFetch('decide', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ pkg: pkg, status: status, comment: String(comment || '').trim() })
+  }).then(function () { toast('اتسجل القرار'); state.appr.list = null; apprList(); })
+    .catch(function () { toast('القرار مش اتسجل - جرب تاني'); });
+}
+function apprList() {
+  if (!isApprover()) return;
+  apprFetch('list').then(function (j) { apprState().list = (j && j.items) || []; render(); })
+    .catch(function () { apprState().list = []; render(); });
+}
+function apprTextLines() {
+  if (!officerNone()) return ['اعتماد الشغل: لا ينطبق (فيه مسؤول سلامة)'];
+  var a = apprState();
+  if (a.status === 'approved') return ['اعتماد الشغل: معتمد · ' + (a.by || '-') + ' · ' + (a.at || '-') + (a.comment ? ' | ' + a.comment : '')];
+  if (a.status === 'commented') return ['اعتماد الشغل: مرفوض بتعليق · ' + (a.by || '-') + ' · ' + (a.at || '-') + ' | ' + a.comment];
+  if (a.status === 'rejected') return ['اعتماد الشغل: غير معتمد (مقفول) · ' + (a.by || '-') + ' · ' + (a.at || '-') + (a.comment ? ' | ' + a.comment : '')];
+  return ['اعتماد الشغل: لسه مستني اعتماد فريق السلامة'];
+}
+function viewWorkLocked(st) {
+  var a = apprState();
+  var h = '<button type="button" class="btn ghost" data-nav="steps" style="min-height:44px;margin-bottom:10px">→ كل الخطوات</button>';
+  h += '<p class="pill">' + st.folder + '</p>';
+  h += '<h1>' + esc(st.title) + '</h1>';
+  h += '<div class="card"><b>بانتظار اعتماد الشغل من فريق السلامة</b>';
+  if (a.status === 'commented') h += '<p class="sub">فريق السلامة رجّع الباكدج بتعليق: ' + esc(a.comment) + '</p><p class="sub">عدّل اللي مطلوب وابعت نفس الباكدج تاني.</p>';
+  else if (a.status === 'rejected') h += '<p class="sub">الباكدج ده مرفوض نهائي. ابدأ باكدج جديد.</p>';
+  else h += '<p class="sub">صور الشغل مقفولة لحد ما فريق السلامة يعتمد، ومش هتترفع قبل كده.</p>';
+  if (a.status !== 'rejected') h += '<div class="btn-row"><button type="button" class="btn" data-act="appr-submit">' + (a.status ? 'ابعت الاعتماد تاني' : 'اطلب اعتماد الشغل') + '</button></div>';
+  h += '</div><div style="height:60px"></div>';
+  return h;
+}
+function viewAppr() {
+  var h = '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:10px">→ الرئيسية</button><h1>اعتماد الشغل</h1>';
+  if (!isApprover()) { h += '<div class="card"><p class="sub">الشاشة دي لفريق السلامة (admin) بس.</p></div>'; return h; }
+  var L = apprState().list;
+  if (L === null) { h += '<div class="card"><p class="sub">بنحمّل الطلبات...</p></div>'; return h; }
+  if (!L.length) { h += '<div class="empty">مفيش باكدجات مستنية اعتماد</div>'; return h; }
+  L.forEach(function (a) {
+    h += '<div class="card"><b>' + esc(a.site || a.pkg_id) + '</b>' +
+      '<p class="sub">' + esc(a.section || '-') + ' · ' + esc(a.submitted_by || '-') + ' · ' + esc(a.submitted_at || '-') + ' · دورة ' + (a.cycle || 1) + '</p>' +
+      '<div class="field"><label>تعليق (إجباري مع Comment)</label><textarea data-apprc="' + esc(a.pkg_id) + '"></textarea></div>' +
+      '<div class="btn-row"><button type="button" class="btn" data-act="appr-ok" data-pkg="' + esc(a.pkg_id) + '">Approved</button>' +
+      '<button type="button" class="btn danger" data-act="appr-no" data-pkg="' + esc(a.pkg_id) + '">Not Approved</button></div>' +
+      '<div class="btn-row"><button type="button" class="btn secondary" data-act="appr-cm" data-pkg="' + esc(a.pkg_id) + '">Comment وإرجاع للعامل</button></div></div>';
+  });
+  return h;
+}
+
 /* ---------------- state ---------------- */
 var state = {
   screen: 'home',
@@ -487,6 +594,7 @@ var state = {
   code: '',
   needUpdate: false,   // السيرفر رفض طريقة المصادقة القديمة: النسخة قديمة
   risk: null,
+  appr: null,        // اعتماد الشغل: {status, comment, at, by, cycle, loaded, busy, list}
   matrix: { q:'', grp:'all', contr:'', nid:false },
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
@@ -804,6 +912,7 @@ function render() {
   else if (state.screen === 'tbt') html = viewTbt();
   else if (state.screen === 'drv') html = viewDrv();
   else if (state.screen === 'veh') html = viewVeh();
+  else if (state.screen === 'appr') html = viewAppr();
   else if (state.screen === 'steps') html = viewSteps();
   else if (state.screen === 'step') html = viewStep();
   else if (state.screen === 'export') html = viewExport();
@@ -837,6 +946,7 @@ function renderTop() {
   var n = state.shots.length;
   var d = doneSteps();
   var tbk = document.getElementById('topback');
+  if (officerNone() && !apprState().loaded && !apprState().busy) apprLoad();
   if (tbk) tbk.style.display = ['start','risk','f99','f99s','steps','step','report','export','archive'].indexOf(state.screen) >= 0 ? '' : 'none';
   if (['home','matrix','ppe','start','risk','f99','f99s'].indexOf(state.screen) >= 0) { $topstat.textContent = ''; return; }
   $topstat.innerHTML = '<span class="mono">' + n + '</span> صورة · <span class="mono">' + d + '/' + listSteps().length + '</span> خطوة';
@@ -888,6 +998,13 @@ function mxNameList(grp, contr, dept) {
   return out.filter(function (v, i, a) { return a.indexOf(v) === i; }).sort(function (a, b) {
     a = a.toLowerCase(); b = b.toLowerCase(); return a < b ? -1 : a > b ? 1 : 0;
   });
+}
+function mxNid(name) {
+  var n = String(name || '').trim().toLowerCase();
+  if (!n) return '';
+  var out = '';
+  datasetFor('matrix').records.forEach(function (r) { if (String(r.name || '').trim().toLowerCase() === n && r.nid) out = String(r.nid); });
+  return out;
 }
 function mxTeamList(contr, dept) { return mxNameList('Field team', contr || '', dept || ''); }
 function mxDriverList(contr) { return mxNameList('Drivers', contr || ''); }
@@ -1058,6 +1175,10 @@ function viewSteps() {
   var html = '';
   var miss = missingSteps().length;
   html += '<h1>الخطوات</h1>';
+  if (isApprover()) {
+    var _an = (state.appr && state.appr.list) ? state.appr.list.length : 0;
+    html += '<div class="btn-row"><button type="button" class="btn ghost" data-act="open-appr" style="min-height:40px">🔔 اعتماد الشغل' + (_an ? ' · ' + _an : '') + '</button></div>';
+  }
   html += '<div class="progress"><i style="width:' + Math.round(doneSteps() / listSteps().length * 100) + '%"></i></div>';
   html += '<p class="sub">' + doneSteps() + ' من ' + listSteps().length + ' خطوة خلصت' + (miss ? ' · ناقص ' + miss : ' · كله تمام') + '</p>';
   html += '<div class="btn-row"><button type="button" class="btn secondary" data-act="open-risk">تقييم المخاطر</button></div><div class="btn-row"><button type="button" class="btn secondary" data-act="open-f99">خطة طوارئ الموقع F99</button></div>';
@@ -1097,6 +1218,7 @@ function viewSteps() {
 function viewStep() {
   var st = stepById(state.stepId);
   if (!st) return '<p>خطوة غير موجودة</p>';
+  if (st.folder === 'Work' && workLocked()) return viewWorkLocked(st);
   var shots = shotsFor(st.id);
   var n = shots.length;
   var ck = state.checks[st.id] || {};
@@ -1388,6 +1510,11 @@ function bindEvents() {
     else if (act === 'open-tbt') { state.screen = 'tbt'; render(); }
     else if (act === 'open-drv') { state.screen = 'drv'; render(); }
     else if (act === 'open-veh') { state.screen = 'veh'; render(); }
+    else if (act === 'open-appr') { state.screen = 'appr'; render(); apprList(); }
+    else if (act === 'appr-submit') { apprSubmit(); }
+    else if (act === 'appr-ok') { apprDecide(t.getAttribute('data-pkg'), 'approved', ''); }
+    else if (act === 'appr-no') { apprDecide(t.getAttribute('data-pkg'), 'rejected', ''); }
+    else if (act === 'appr-cm') { var _cm = document.querySelector('[data-apprc="' + t.getAttribute('data-pkg') + '"]'); apprDecide(t.getAttribute('data-pkg'), 'commented', _cm ? _cm.value : ''); }
     else if (act === 'tbt-add') { var _t3 = tbtEnsure(); _t3.att.push({ n: '', id: '', d: '' }); persistKV(); render(); }
     else if (act === 'tbt-del') { var _ti = parseInt(t.getAttribute('data-i'), 10); var _t4 = tbtEnsure(); _t4.att.splice(_ti, 1); if (!_t4.att.length) _t4.att.push({ n: '', id: '', d: '' }); persistKV(); render(); }
     else if (act === 'tbt-cap') { startCapture(TBT_PIC_STEP); }
@@ -1564,7 +1691,7 @@ document.addEventListener('input', function (e) {
   var _tb2 = el.getAttribute('data-tbtf');
   if (_tb2) { tbtEnsure()[_tb2] = el.value; clearTimeout(tbtEnsure._t); tbtEnsure._t = setTimeout(persistKV, 500); return; }
   var _at2 = el.getAttribute('data-att');
-  if (_at2) { var _pp = _at2.split(':'); var _tt2 = tbtEnsure(); if (_tt2.att[+_pp[0]]) { _tt2.att[+_pp[0]][_pp[1]] = el.value; clearTimeout(tbtEnsure._a); tbtEnsure._a = setTimeout(persistKV, 500); } return; }
+  if (_at2) { var _pp = _at2.split(':'); var _tt2 = tbtEnsure(); if (_tt2.att[+_pp[0]]) { _tt2.att[+_pp[0]][_pp[1]] = el.value; if (_pp[1] === 'n') { var _au = mxNid(el.value); if (_au) _tt2.att[+_pp[0]].id = _au; } clearTimeout(tbtEnsure._a); tbtEnsure._a = setTimeout(persistKV, 500); } return; }
   var _df2 = el.getAttribute('data-drvf');
   if (_df2) { drvEnsure()[_df2] = el.value; clearTimeout(drvEnsure._t); drvEnsure._t = setTimeout(persistKV, 500); return; }
   var _dc2 = el.getAttribute('data-drvc');
@@ -2428,12 +2555,14 @@ async function doUpload() {
     fd.append('site', ((state.meta.siteName || '') + ' ' + (state.meta.section || '')).trim());
     fd.append('officer', state.meta.officer || '');
     fd.append('date', state.meta.date || todayISO());
+    fd.append('pkg', apprPkgId());
     var res = await fetch(CONFIG.uploadUrl, {
       method: 'POST',
       headers: { 'x-app-ver': APP_VER },
       body: fd
     });
     if (res.status === 401) await noteAuthRefused(res);
+    if (res.status === 403) { toast('صور الشغل محتاجة اعتماد فريق السلامة الأول'); throw new Error('approval'); }
     if (!res.ok) throw new Error('http ' + res.status);
     state.uploaded = true;
     render();
