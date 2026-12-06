@@ -32,6 +32,15 @@ window.AWARENESS = (function () {
   }
   function watchUrl(id) { return 'https://www.youtube.com/watch?v=' + encodeURIComponent(id); }
 
+  /* سبب إن اللينك مش صالح — فاضي يعني اللينك سليم */
+  function badReason(v) {
+    var k = kindOf(v), id = ytId(v), src = s(v && (v.url || v.src));
+    if (k === 'youtube') return id ? '' : 'لينك الفيديو مش مظبوط.';
+    if (/youtu\.?be/i.test(src)) return 'لينك الفيديو مش مظبوط.';
+    if (!/^https?:\/\/\S+$/i.test(src)) return 'لينك الفيديو مش مظبوط.';
+    return '';
+  }
+
   /* ---------- تحميل القائمة ---------- */
   function load() {
     if (DATA !== null || WAIT || ERR) return;
@@ -75,11 +84,9 @@ window.AWARENESS = (function () {
     var open = (k === 'youtube' && id) ? watchUrl(id) : '';
     var inner = '', bad = '';
 
-    if (k === 'youtube') {
-      if (!id) bad = 'لينك الفيديو مش مظبوط.';
-      else if (CHECK && CHECK.id === id && CHECK.state === 'bad') bad = 'الفيديو مش متاح — ممكن يكون اتشال أو اللينك غلط.';
-    } else {
-      if (!src) bad = 'لينك الفيديو مش مظبوط.';
+    bad = badReason(v);
+    if (!bad && k === 'youtube' && CHECK && CHECK.id === id && CHECK.state === 'bad') {
+      bad = 'الفيديو مش متاح — ممكن يكون اتشال أو اللينك غلط.';
     }
 
     if (bad) {
@@ -111,8 +118,7 @@ window.AWARENESS = (function () {
   }
   function row(v, i) {
     try {
-      var k = kindOf(v), id = ytId(v), src = s(v && (v.url || v.src));
-      var broken = (k === 'youtube') ? !id : !src;
+      var k = kindOf(v), broken = !!badReason(v);
       return '<button type="button" class="aw-row' + (i === CUR ? ' on' : '') + '" data-aw="' + i + '">' + thumb(v) +
         '<span class="aw-meta"><b>' + esc2((v && v.title) || ('فيديو ' + (i + 1))) + '</b>' +
         (v && v.desc ? '<span class="sub">' + esc2(v.desc) + '</span>' : '') +
