@@ -79,7 +79,7 @@ window.AWARENESS = (function () {
       '<button type="button" class="btn" data-aw="retry-player">إعادة المحاولة</button>' +
       '</div>';
   }
-  function player(v) {
+  function playerHtml(v) {
     var k = kindOf(v), id = ytId(v), src = s(v && (v.url || v.src));
     var inner = '', bad = '';
 
@@ -100,11 +100,27 @@ window.AWARENESS = (function () {
         ' src="' + esc2(src) + '"></video>' + errBox('مش قادرين نفتح الفيديو جوه التطبيق.');
     }
 
-    return '<div class="aw-player">' + inner +
-      '<button type="button" class="aw-close" data-aw="close" aria-label="قفل">✕</button></div>' +
-      '<div class="card"><b>' + esc2((v && v.title) || 'فيديو') + '</b>' +
-      (v && v.desc ? '<p class="sub" style="margin:6px 0 0">' + esc2(v.desc) + '</p>' : '') +
-      '</div>';
+    return '<div class="aw-player">' + inner + '</div>' +
+      '<div class="aw-info"><b>' + esc2((v && v.title) || 'فيديو') + '</b>' +
+      (v && v.desc ? '<span class="sub">' + esc2(v.desc) + '</span>' : '') + '</div>' +
+      '<button type="button" class="aw-close" data-aw="close" aria-label="قفل">✕</button>';
+  }
+
+  /* المشغّل بكامل الشاشة: overlay فوق التطبيق كله، بيتعمل بعد كل رسم */
+  function overlay() {
+    var old = document.getElementById('aw-overlay');
+    if (CUR < 0 || !DATA || !DATA[CUR]) {
+      if (old) old.parentNode.removeChild(old);
+      try { document.body.style.overflow = ''; } catch (e) {}
+      return;
+    }
+    var el = old || document.createElement('div');
+    el.id = 'aw-overlay';
+    el.className = 'aw-overlay';
+    el.innerHTML = playerHtml(DATA[CUR]);
+    if (!old) document.body.appendChild(el);
+    try { document.body.style.overflow = 'hidden'; } catch (e) {}
+    armGuard();
   }
 
   /* ---------- القائمة ---------- */
@@ -120,7 +136,7 @@ window.AWARENESS = (function () {
       return '<button type="button" class="aw-row' + (i === CUR ? ' on' : '') + '" data-aw="' + i + '">' + thumb(v) +
         '<span class="aw-meta"><b>' + esc2((v && v.title) || ('فيديو ' + (i + 1))) + '</b>' +
         (v && v.desc ? '<span class="sub">' + esc2(v.desc) + '</span>' : '') +
-        '<span class="aw-badge' + (broken ? ' bad' : '') + '">' + (broken ? 'لينك غلط' : (k === 'youtube' ? 'يوتيوب' : 'فيديو')) + '</span>' +
+        (broken ? '<span class="aw-badge bad">لينك غلط</span>' : (k === 'youtube' ? '' : '<span class="aw-badge">فيديو</span>')) +
         '</span></button>';
     } catch (e) {
       return '<div class="aw-row"><span class="aw-meta"><b>فيديو مش مظبوط في القائمة</b></span></div>';
@@ -133,7 +149,6 @@ window.AWARENESS = (function () {
       '<h1>HOI Awareness</h1>';
     if (ERR) return h + errCard();
     if (DATA === null) return h + loadingCard();
-    if (CUR >= 0 && DATA[CUR]) h += player(DATA[CUR]);
     if (!DATA.length) return h + emptyCard();
     h += '<div class="aw-list">';
     for (var i = 0; i < DATA.length; i++) h += row(DATA[i], i);
@@ -198,14 +213,26 @@ window.AWARENESS = (function () {
     var i = parseInt(v, 10);
     if (!isNaN(i)) openVideo(i);
   }
+  function onKey(e) { if (e.key === 'Escape' || e.keyCode === 27) { CUR = -1; CHECK = null; render(); } }
   function mount() {
-    if (!BOUND) { document.addEventListener('click', onClick, true); BOUND = true; }
-    armGuard();
+    if (!BOUND) {
+      document.addEventListener('click', onClick, true);
+      document.addEventListener('keydown', onKey);
+      BOUND = true;
+    }
+    overlay();
   }
   function leave() {
-    if (BOUND) { document.removeEventListener('click', onClick, true); BOUND = false; }
+    if (BOUND) {
+      document.removeEventListener('click', onClick, true);
+      document.removeEventListener('keydown', onKey);
+      BOUND = false;
+    }
     if (TMO) { clearTimeout(TMO); TMO = null; }
     CUR = -1; CHECK = null;
+    var o = document.getElementById('aw-overlay');
+    if (o && o.parentNode) o.parentNode.removeChild(o);
+    try { document.body.style.overflow = ''; } catch (e) {}
   }
   return { html: html, mount: mount, leave: leave, count: function () { return DATA ? DATA.length : -1; } };
 })();
