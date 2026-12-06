@@ -369,6 +369,11 @@ p{margin:6px 0}
 .aw-meta b{font-size:15px;line-height:1.35;font-weight:700}
 .aw-meta .sub{margin:0;font-size:12.5px;line-height:1.4;color:#5a6b7c}
 .aw-badge{align-self:flex-start;font-size:11px;color:#0b5fa5;background:#e8f1f9;border-radius:6px;padding:2px 7px;margin-top:2px}
-.aw-player{position:relative;background:#000;border-radius:14px;overflow:hidden;margin-bottom:12px;box-shadow:0 6px 18px rgba(6,32,60,.18)}
-.aw-player iframe,.aw-player video{display:block;width:100%;aspect-ratio:16/9;height:auto;border:0;background:#000;object-fit:contain}
+.aw-player{position:relative;background:#000;border-radius:14px;overflow:hidden;margin-bottom:12px;box-shadow:0 6px 18px rgba(6,32,60,.18);aspect-ratio:16/9}
+.aw-player iframe,.aw-player video{position:absolute;inset:0;display:block;width:100%;height:100%;border:0;background:#000;object-fit:contain}
+.aw-errbox{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;background:#0b2740;color:#fff;text-align:center}
+.aw-errbox[hidden]{display:none}
+.aw-errmsg{font-size:14px;line-height:1.6;color:#e8f1f9;max-width:260px}
+.aw-errbox .btn{min-height:40px;padding:0 18px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.aw-badge.bad{color:#a12626;background:#fbe9e9}
 .aw-close{position:absolute;top:8px;left:8px;z-index:2;width:34px;height:34px;border-radius:50%;border:0;background:rgba(10,20,30,.62);color:#fff;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer}
