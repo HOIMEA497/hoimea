@@ -73,15 +73,14 @@ window.AWARENESS = (function () {
   }
 
   /* ---------- المشغّل ---------- */
-  function errBox(msg, url) {
+  function errBox(msg) {
     return '<div class="aw-errbox">' +
       '<div class="aw-errmsg">' + esc2(msg) + '</div>' +
-      (url ? '<a class="btn" href="' + esc2(url) + '" target="_blank" rel="noopener">افتح على يوتيوب</a>' : '') +
+      '<button type="button" class="btn" data-aw="retry-player">إعادة المحاولة</button>' +
       '</div>';
   }
   function player(v) {
     var k = kindOf(v), id = ytId(v), src = s(v && (v.url || v.src));
-    var open = (k === 'youtube' && id) ? watchUrl(id) : '';
     var inner = '', bad = '';
 
     bad = badReason(v);
@@ -90,22 +89,21 @@ window.AWARENESS = (function () {
     }
 
     if (bad) {
-      inner = errBox(bad, open);
+      inner = errBox(bad);
     } else if (k === 'youtube') {
       inner = '<iframe src="https://www.youtube-nocookie.com/embed/' + esc2(id) + '?rel=0&playsinline=1" title="' + esc2(v.title) + '"' +
         ' allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"' +
-        ' allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>' + errBox('مش قادرين نفتح الفيديو جوه التطبيق.', open);
+        ' allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>' + errBox('مش قادرين نفتح الفيديو جوه التطبيق.');
     } else {
       var post = s(v.poster || v.thumb);
       inner = '<video controls playsinline preload="metadata"' + (post ? ' poster="' + esc2(post) + '"' : '') +
-        ' src="' + esc2(src) + '"></video>' + errBox('مش قادرين نفتح الفيديو جوه التطبيق.', '');
+        ' src="' + esc2(src) + '"></video>' + errBox('مش قادرين نفتح الفيديو جوه التطبيق.');
     }
 
     return '<div class="aw-player">' + inner +
       '<button type="button" class="aw-close" data-aw="close" aria-label="قفل">✕</button></div>' +
       '<div class="card"><b>' + esc2((v && v.title) || 'فيديو') + '</b>' +
       (v && v.desc ? '<p class="sub" style="margin:6px 0 0">' + esc2(v.desc) + '</p>' : '') +
-      (open ? '<div class="btn-row" style="margin-top:10px"><a class="btn ghost" style="min-height:40px;text-decoration:none;display:flex;align-items:center;justify-content:center" href="' + esc2(open) + '" target="_blank" rel="noopener">افتح على يوتيوب</a></div>' : '') +
       '</div>';
   }
 
@@ -144,6 +142,11 @@ window.AWARENESS = (function () {
   }
 
   /* ---------- تشغيل الفيديو + فحص اللينك ---------- */
+  function retryPlayer() {
+    if (CUR < 0 || !DATA || !DATA[CUR]) return;
+    CHECK = null;
+    openVideo(CUR);
+  }
   function openVideo(i) {
     var v = DATA && DATA[i];
     if (!v) return;
@@ -191,6 +194,7 @@ window.AWARENESS = (function () {
     var v = t.getAttribute('data-aw');
     if (v === 'close') { CUR = -1; CHECK = null; render(); return; }
     if (v === 'retry') { retry(); return; }
+    if (v === 'retry-player') { retryPlayer(); return; }
     var i = parseInt(v, 10);
     if (!isNaN(i)) openVideo(i);
   }
