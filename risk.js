@@ -719,8 +719,10 @@ function viewF99() {
   if (f.rescue && people.indexOf(f.rescue) < 0) people = [f.rescue].concat(people);
   function ro(l, v) { return '<div class="f99r"><div class="f99l">' + l + '</div><div class="f99v">' + esc(v || '-') + '</div></div>'; }
   function inp(l, key, ph) { return '<div class="field"><label>' + l + '</label><input data-f99="' + key + '" value="' + esc(f[key] || '') + '" placeholder="' + (ph || '') + '"></div>'; }
-  function sel(l, key) {
-    var ps = people.slice();
+  /* «سبيشيال ريجر» بيظهر بس في «المسؤول عن الانقاذ داخل الموقع»؛ باقي الخانات من غيره */
+  var peopleNoSpecial = people.filter(function (n) { return n !== RESCUE_SPECIAL; });
+  function sel(l, key, list) {
+    var ps = (list || people).slice();
     if (f[key] && ps.indexOf(f[key]) < 0) ps = [f[key]].concat(ps);
     return '<div class="field"><label>' + l + '</label><select data-f99="' + key + '"><option value="">اختار الاسم</option>' +
       ps.map(function (n) { return '<option value="' + esc(n) + '"' + (f[key] === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></div>';
@@ -738,7 +740,7 @@ function viewF99() {
     '<div class="field"><label>المسؤول عن الانقاذ داخل الموقع</label><select data-f99="rescue"><option value="">اختار الاسم</option>' +
     people.map(function (n) { return '<option value="' + esc(n) + '"' + (f.rescue === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' +
     ((typeof teamList === 'function' && !teamList().length) ? '<p class="sub">مفيش أسماء فريق في بيانات الموقع. ارجع لبيانات الموقع وضيف الفريق.</p>' : '') + '</div>' +
-    sel('المسؤول عن اخلاء الموقع', 'evac') + sel('المسؤول عن الاسعافات الاوليه', 'firstaid') + sel('المسؤول عن مكافحه الحريق', 'fire') +
+    sel('المسؤول عن اخلاء الموقع', 'evac', peopleNoSpecial) + sel('المسؤول عن الاسعافات الاوليه', 'firstaid', peopleNoSpecial) + sel('المسؤول عن مكافحه الحريق', 'fire', peopleNoSpecial) +
     inp('نقطة التجمع', 'assembly', 'اكتب مكان نقطة التجمع') +
     '<div class="field"><label>المسافة المقدرة (كم)</label><input data-f99="dist" inputmode="decimal" value="' + esc(f.dist || '') + '" placeholder="مثال: 12"></div>' +
     '<div class="field"><label>الوقت المتوقع للوصول (دقيقة)</label><input data-f99="eta" inputmode="numeric" value="' + esc(f.eta || '') + '" placeholder="مثال: 20"></div>' +
