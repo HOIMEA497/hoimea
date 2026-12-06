@@ -827,6 +827,7 @@ function riskClick(act, t) {
   }
   if (act === 'open-risk') { state.screen = 'risk'; render(); return true; }
   if (act === 'open-f99') { state.screen = 'f99'; render(); return true; }
+  if (act === 'open-ck') { state.screen = 'ck'; render(); return true; }
   return false;
 }
 function riskFlush() { persistKV(); }
@@ -1259,7 +1260,7 @@ var F100Pdf = (function () {
       var h = Math.max(b ? Math.max(vl.length, cl.length) * 10 + 8 : 34, 34);
       need(h);
       box(M, y, half, h); box(M + half, y, half, h);
-      txt((i + 1) + '.', M + 10, y + 12, 10, 'left');
+      txt(String(i + 1), M + 12, y + 12, 10, 'center');
       vl.forEach(function (l, k) { txt(l, M + half - 6, y + 12 + k * 10, 8, 'right'); });
       cl.forEach(function (l, k) { txt(l, M + TW - 6, y + 12 + k * 10, 8, 'right'); });
       y += h;

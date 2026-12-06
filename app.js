@@ -866,6 +866,11 @@ function viewSteps() {
   html += '<div class="progress"><i style="width:' + Math.round(doneSteps() / listSteps().length * 100) + '%"></i></div>';
   html += '<p class="sub">' + doneSteps() + ' من ' + listSteps().length + ' خطوة خلصت' + (miss ? ' · ناقص ' + miss : ' · كله تمام') + '</p>';
   html += '<div class="btn-row"><button type="button" class="btn secondary" data-act="open-risk">تقييم المخاطر</button></div><div class="btn-row"><button type="button" class="btn secondary" data-act="open-f99">خطة طوارئ الموقع F99</button></div>';
+  /* زرار التشيك ليست: بيفتح الفورمة في أي وقت، وبيبان بس لما فيه مسؤول سلامة متسجل */
+  if (checklistOn()) {
+    var _ckm = ckMissing().length;
+    html += '<div class="btn-row"><button type="button" class="btn secondary" data-act="open-ck">التشيك ليست F100 · ' + (_ckm ? 'ناقصة ' + _ckm : 'مكتملة') + '</button></div>';
+  }
 
   FOLDERS.forEach(function (f) {
     var steps = STEPS.filter(function (s) { return s.folder === f && !s.form; });
