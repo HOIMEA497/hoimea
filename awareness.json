@@ -1,1 +1,44 @@
-{"videos": []}
+{
+  "videos": [
+    {
+      "title": "الإسعافات الأولية",
+      "youtubeId": "2trxgaFs_ew",
+      "desc": "الإسعافات الأولية — 8:08"
+    },
+    {
+      "title": "الترددات اللاسلكية",
+      "youtubeId": "1jDKe-dVoaQ",
+      "desc": "الترددات اللاسلكية — 5:50"
+    },
+    {
+      "title": "الحريق",
+      "youtubeId": "avDWQF_ALjU",
+      "desc": "الحريق — 5:23"
+    },
+    {
+      "title": "الرفع اليدوي",
+      "youtubeId": "fGN_NsnRgbM",
+      "desc": "الرفع اليدوي — 5:36"
+    },
+    {
+      "title": "السائق والسيارة",
+      "youtubeId": "VojY6-7XVos",
+      "desc": "السائق والسيارة — 5:34"
+    },
+    {
+      "title": "الكهرباء",
+      "youtubeId": "3u4ph10gVkw",
+      "desc": "الكهرباء — 7:52"
+    },
+    {
+      "title": "المناولة اليدوية",
+      "youtubeId": "jxk4f7c28p0",
+      "desc": "المناولة اليدوية — 6:45"
+    },
+    {
+      "title": "أهداف السلامة",
+      "youtubeId": "gc9KtwF62J0",
+      "desc": "أهداف السلامة — 6:42"
+    }
+  ]
+}
