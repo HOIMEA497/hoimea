@@ -600,7 +600,7 @@ var state = {
   shots: [],        // {id, stepId, name, folder, blob, ts, size, type}
   preview: null,     // {url, ts, stepId}
   reject: null,      // {warn, stepId}
-  dlg: null,         // ديالوج جوه التطبيق {text, ok, no, act}
+  dlg: null,         // ديالوج جوه التطبيق {ok, no, act}
   storage: 'memory',
   uploaded: false,
   sentAt: 0,        // وقت آخر إرسال ناجح لتقرير الإكسل
@@ -1968,10 +1968,7 @@ function resetBtnHtml() {
   return '<div class="btn-row" style="margin:0 0 10px"><button type="button" class="btn danger" data-act="reset-all" style="min-height:42px">↺ ابدء من جديد</button></div>';
 }
 function resetAll() {
-  state.dlg = {
-    text: 'هتمسح كل المراحل والصور المحلية. اللي اترفع على السيرفر مش هيتأثر.',
-    ok: 'تأكيد', no: 'رجوع', act: 'reset'
-  };
+  state.dlg = { ok: 'تأكيد', no: 'رجوع', act: 'reset' };
   render();
 }
 async function doResetAll() {
@@ -2815,7 +2812,6 @@ window.__app = {
 function overlayHtml() {
   if (state.dlg) {
     return '<div class="overlay"><div class="ovcard">' +
-      '<p style="margin:6px 0 16px;font-size:15px;line-height:1.8">' + esc(state.dlg.text) + '</p>' +
       '<div class="btn-row" style="margin-top:0"><button type="button" class="btn danger" data-act="dlg-ok" style="min-height:46px">' + esc(state.dlg.ok) + '</button></div>' +
       '<div class="btn-row"><button type="button" class="btn ghost" data-act="dlg-no" style="min-height:46px">' + esc(state.dlg.no) + '</button></div>' +
       '</div></div>';
