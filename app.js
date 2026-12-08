@@ -600,6 +600,7 @@ var state = {
   shots: [],        // {id, stepId, name, folder, blob, ts, size, type}
   preview: null,     // {url, ts, stepId}
   reject: null,      // {warn, stepId}
+  dlg: null,         // ديالوج جوه التطبيق {text, ok, no, act}
   storage: 'memory',
   uploaded: false,
   sentAt: 0,        // وقت آخر إرسال ناجح لتقرير الإكسل
@@ -1531,6 +1532,8 @@ function bindEvents() {
     }
     else if (act === 'reset') { doReset(); }
     else if (act === 'reset-all') { resetAll(); }
+    else if (act === 'dlg-no') { state.dlg = null; render(); }
+    else if (act === 'dlg-ok') { var _d = state.dlg; state.dlg = null; render(); if (_d && _d.act === 'reset') doResetAll(); }
     else if (act === 'check-set') {
       var sid = t.getAttribute('data-step');
       var cid = t.getAttribute('data-check');
@@ -1964,8 +1967,14 @@ async function doReset() {
 function resetBtnHtml() {
   return '<div class="btn-row" style="margin:0 0 10px"><button type="button" class="btn danger" data-act="reset-all" style="min-height:42px">↺ ابدء من جديد</button></div>';
 }
-async function resetAll() {
-  if (!window.confirm('هتمسح كل المراحل والصور المحلية وترجع لبيانات الموقع. اللي اترفع على السيرفر مش هيتأثر. تكمل؟')) return;
+function resetAll() {
+  state.dlg = {
+    text: 'هتمسح كل المراحل والصور المحلية. اللي اترفع على السيرفر مش هيتأثر.',
+    ok: 'تأكيد', no: 'رجوع', act: 'reset'
+  };
+  render();
+}
+async function doResetAll() {
   state.shots.forEach(function (s) { if (s.url) URL.revokeObjectURL(s.url); });
   state.shots = [];
   state.checks = {}; state.notes = {}; state.skip = {}; state.globalNote = '';
@@ -2804,6 +2813,13 @@ window.__app = {
 };
 
 function overlayHtml() {
+  if (state.dlg) {
+    return '<div class="overlay"><div class="ovcard">' +
+      '<p style="margin:6px 0 16px;font-size:15px;line-height:1.8">' + esc(state.dlg.text) + '</p>' +
+      '<div class="btn-row" style="margin-top:0"><button type="button" class="btn danger" data-act="dlg-ok" style="min-height:46px">' + esc(state.dlg.ok) + '</button></div>' +
+      '<div class="btn-row"><button type="button" class="btn ghost" data-act="dlg-no" style="min-height:46px">' + esc(state.dlg.no) + '</button></div>' +
+      '</div></div>';
+  }
   if (state.reject) {
     var msg = state.reject.warn === 'blur' ? 'الصورة مهزوزة أو مش واضحة.' :
       (state.reject.warn === 'dark' ? 'الصورة ضلمة جداً.' : 'الصورة فيها إضاءة زيادة بتبيّض التفاصيل.');
