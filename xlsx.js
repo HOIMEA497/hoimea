@@ -529,7 +529,9 @@ async function buildReportXlsx() {
   var SHEETS = [
     { name: 'التقرير', rows: [], images: [], breaks: [], usedPt: 0 },
     { name: 'تقييم المخاطر', rows: [], images: [], breaks: [], usedPt: 0 },
-    { name: 'خطة الطوارئ', rows: [], images: [], breaks: [], usedPt: 0 }
+    { name: 'خطة الطوارئ', rows: [], images: [], breaks: [], usedPt: 0 },
+    { name: 'فحص السيارة', rows: [], images: [], breaks: [], usedPt: 0 },
+    { name: 'تقييم السواق', rows: [], images: [], breaks: [], usedPt: 0 }
   ];
   var cur = 0;
   var rows = SHEETS[0].rows;         /* {h, cells} */
@@ -612,6 +614,30 @@ async function buildReportXlsx() {
     pushRow(24, [{ v: l[0], s: 3, span: 2 }, { v: l[1] || '-', s: 4, span: NCOL - 2 }]);
   });
   pushRow(6, []);
+
+  /* ---- فحص السيارة + تقييم السواق (تابّين) ---- */
+  var YN = { yes: 'مطابق', no: 'غير مطابق' };
+  useSheet(3); headOf('فحص السيارة');
+  (function () {
+    var v = vehEnsure();
+    [['اسم السائق', v.name], ['التاريخ', v.date], ['رقم الموقع', v.site], ['نوع السيارة', v.ctype], ['رقم السيارة', v.carno], ['مدير الموقع', v.mgr]]
+      .forEach(function (kv) { pushRow(24, [{ v: kv[0], s: 3, span: 2 }, { v: kv[1] || '-', s: 4, span: NCOL - 2 }]); });
+    pushRow(6, []);
+    VEH_ITEMS.forEach(function (q, i) {
+      pushRow(22, [{ v: String(i + 1) + '. ' + q[1], s: 4, span: 2 }, { v: YN[v.a[i]] || '-', s: 4 }, { v: (v.notes && v.notes[i]) || '-', s: 4, span: NCOL - 3 }]);
+    });
+  })();
+  useSheet(4); headOf('تقييم السواق');
+  (function () {
+    var d = drvEnsure();
+    [['اسم السائق', d.name], ['التاريخ', d.date], ['رقم اللوحة', d.plate], ['اسم الموظف', d.emp], ['الرقم الوظيفي', d.empid], ['رقم الهاتف', d.mobile]]
+      .forEach(function (kv) { pushRow(24, [{ v: kv[0], s: 3, span: 2 }, { v: kv[1] || '-', s: 4, span: NCOL - 2 }]); });
+    pushRow(6, []);
+    DRV_Q.forEach(function (q, i) {
+      pushRow(22, [{ v: String(i + 1) + '. ' + q[1], s: 4, span: 2 }, { v: YN[d.q[i]] || '-', s: 4 }, { v: (d.c && d.c[i]) || '-', s: 4, span: NCOL - 3 }]);
+    });
+  })();
+  useSheet(0);
 
   /* ---- ملخص الملاحظات ---- */
   useSheet(0);

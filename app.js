@@ -591,6 +591,7 @@ function viewAppr() {
 /* ---------------- state ---------------- */
 var state = {
   screen: 'home',
+  mode: 'physical',   /* وضع التقرير: physical = مراجعة مسؤول السلامة | remote = اعتماد الإدارة */
   stepId: null,
   meta: { siteName:'', siteCode:'', type:'RT', section:'Civil', date:'', engineer:'', team:'', officer:'', driver:'', plate:'', gov:'', activity:'', contractor:'' },
   checks: {},
@@ -2550,6 +2551,23 @@ async function flushOutbox(manual, onlyId) {
   else if (stopped && manual) toast('لسه مش قادر يبعت - هيحاول لوحده تاني');
 }
 
+/* بوابة الإرسال: الفيزيكال لازم اعتماد RA/EP، والريموت التقرير 2 لازم اعتماد التقرير 1 */
+async function revGateOk() {
+  var mode = state.mode || 'physical';
+  try {
+    var j = await revFetch('?site=1&pkg=' + encodeURIComponent(apprPkgId()));
+    if (!j || !j.ok) return { ok: true, why: '' };   /* لو السيرفر مش متاح مانقفلش الشغل */
+    if (mode === 'physical') {
+      var ra = j.ra && j.ra.status === 'approved', ep = j.ep && j.ep.status === 'approved';
+      if (!ra || !ep) return { ok: false, why: 'وضع فيزيكال: التقرير مايتبعتش قبل ما مسؤول السلامة يعتمد تقييم المخاطر وخطة الطوارئ.' };
+    } else {
+      var pk = j.package && j.package.status === 'approved';
+      if (!pk) return { ok: false, why: 'وضع ريموت: التقرير 2 مايتبعتش قبل ما الإدارة تعتمد التقرير 1.' };
+    }
+    return { ok: true, why: '' };
+  } catch (e) { return { ok: true, why: '' }; }
+}
+
 async function doSendReport() {
   if (state.sending || !CONFIG.uploadUrl) return;
   state.sending = true;
@@ -2559,6 +2577,8 @@ async function doSendReport() {
   var tAll = Date.now();
   var sendId = newSendId();
   try {
+    var gate = await revGateOk();
+    if (!gate.ok) { state.sending = false; state.sendErr = gate.why; render(); toast('مش هينفع يتبعت دلوقتي'); return; }
     await settlePending();
     sendProg('بنخلّص تجهيز الصور...', 8);
     await ensureExportAssets();
@@ -3079,11 +3099,12 @@ function revSubmit(kind) {
   if (r.busy) return;
   var payload = kind === 'ra'
     ? { risks: riskFormRows(), note: (state.globalNote || '').trim() }
-    : { lines: f99Lines() };
+    : (kind === 'ep' ? { lines: f99Lines() }
+      : { shots: state.shots.length, steps: STEPS.length, mode: state.mode || 'physical', done_at: new Date().toISOString() });
   r.busy = true; render(); toast('بنبعت للمراجعة...');
   revFetch('?submit=1', { method: 'POST', body: {
     kind: kind, pkg: apprPkgId(), site: (state.meta.siteName || ''), section: (state.meta.section || ''),
-    officer: (state.meta.officer || ''), data: payload
+    officer: (state.meta.officer || ''), data: payload, mode: state.mode || 'physical'
   } }).then(function (j) {
     r.busy = false;
     toast(j && j.ok ? 'اتبعت للمراجعة' : ('مش اتبعت: ' + ((j && j.error) || 'خطأ')));
@@ -3115,15 +3136,43 @@ function viewReview() {
   var h = '<h1>المراجعات</h1>';
   if (r.err) h += '<div class="issue bad">' + esc(r.err) + '</div>';
   if (!reviewer) {
-    /* المهندس/التيم ليدر: حالة موقعي وإرسال للمراجعة */
+    /* المهندس/التيم ليدر: وضع التقرير + حالة موقعي + الإرسال للمراجعة */
     var s = r.site;
+    var mode = state.mode || 'physical';
+    h += '<div class="card"><b>وضع التقرير</b>' +
+      '<div class="btn-row"><button type="button" class="btn' + (mode === 'physical' ? '' : ' ghost') + '" data-rev-mode="physical">فيزيكال (مسؤول السلامة)</button>' +
+      '<button type="button" class="btn' + (mode === 'remote' ? '' : ' ghost') + '" data-rev-mode="remote">ريموت (الإدارة)</button></div>' +
+      '<p class="sub">الحالي: ' + (mode === 'physical' ? 'فيزيكال' : 'ريموت') + '</p></div>';
+    if (mode === 'physical') {
+      h += '<div class="card"><b>' + esc(state.meta.siteName || 'موقع') + '</b>' +
+        '<p class="sub">تقييم المخاطر: ' + revBadge(s && s.ra) + '</p>' +
+        '<p class="sub">خطة الطوارئ: ' + revBadge(s && s.ep) + '</p></div>';
+      if (s && s.ra && s.ra.comment && s.ra.status === 'needs_changes') h += '<div class="issue bad"><b>مطلوب تعديل (تقييم المخاطر)</b>' + esc(s.ra.comment) + '</div>';
+      if (s && s.ep && s.ep.comment && s.ep.status === 'needs_changes') h += '<div class="issue bad"><b>مطلوب تعديل (خطة الطوارئ)</b>' + esc(s.ep.comment) + '</div>';
+      h += '<div class="btn-row"><button type="button" class="btn" data-rev="ra">إرسال تقييم المخاطر للمراجعة</button></div>';
+      h += '<div class="btn-row"><button type="button" class="btn" data-rev="ep">إرسال خطة الطوارئ للمراجعة</button></div>';
+      if (s && s.ra && s.ra.status === 'approved' && s && s.ep && s.ep.status === 'approved') {
+        h += '<div class="issue ok"><b>معتمد</b>مسؤول السلامة كمّل باقي الصور بعد الاعتماد.</div>';
+      } else {
+        h += '<div class="issue warn"><b>الصور الباقية مقفولة</b>لازم مسؤول السلامة يعتمد تقييم المخاطر وخطة الطوارئ الأول.</div>';
+      }
+      return h;
+    }
+    /* ريموت: تقرير 1 (باكدج) ثم تقرير 2 بعد الاعتماد */
+    var pk = s && s.package, r2 = s && s.report2;
     h += '<div class="card"><b>' + esc(state.meta.siteName || 'موقع') + '</b>' +
-      '<p class="sub">تقييم المخاطر: ' + revBadge(s && s.ra) + '</p>' +
-      '<p class="sub">خطة الطوارئ: ' + revBadge(s && s.ep) + '</p></div>';
-    if (s && s.ra && s.ra.comment && s.ra.status === 'needs_changes') h += '<div class="issue bad"><b>مطلوب تعديل (تقييم المخاطر)</b>' + esc(s.ra.comment) + '</div>';
-    if (s && s.ep && s.ep.comment && s.ep.status === 'needs_changes') h += '<div class="issue bad"><b>مطلوب تعديل (خطة الطوارئ)</b>' + esc(s.ep.comment) + '</div>';
-    h += '<div class="btn-row"><button type="button" class="btn" data-rev="ra">إرسال تقييم المخاطر للمراجعة</button></div>';
-    h += '<div class="btn-row"><button type="button" class="btn" data-rev="ep">إرسال خطة الطوارئ للمراجعة</button></div>';
+      '<p class="sub">التقرير 1 (الباكدج): ' + revBadge(pk) + '</p>' +
+      '<p class="sub">التقرير 2 (الشامل): ' + revBadge(r2) + '</p></div>';
+    if (pk && pk.comment && pk.status === 'needs_changes') h += '<div class="issue bad"><b>رجوع من الإدارة</b>' + esc(pk.comment) + '</div>';
+    if (!pk || pk.status === 'needs_changes') {
+      h += '<div class="btn-row"><button type="button" class="btn" data-rev="package">إرسال التقرير 1 للإدارة</button></div>';
+    }
+    if (pk && pk.status === 'approved') {
+      if (!r2 || r2.status === 'needs_changes') h += '<div class="btn-row"><button type="button" class="btn" data-rev="report2">إرسال التقرير 2 (بعد الشغل)</button></div>';
+      else h += '<p class="sub">التقرير 2: ' + revBadge(r2) + '</p>';
+    } else {
+      h += '<div class="issue warn"><b>التقرير 2 مقفول</b>مايتفتحش قبل ما الإدارة تعتمد التقرير 1.</div>';
+    }
     return h;
   }
   /* مسؤول السلامة: قائمة مستني مراجعتك */
@@ -3166,9 +3215,15 @@ function viewRevItem(it) {
   return h;
 }
 document.addEventListener('click', function (ev) {
-  var t = ev.target && ev.target.closest ? ev.target.closest('[data-rev],[data-rev-open],[data-rev-ok],[data-rev-no],[data-rev-back]') : null;
+  var t = ev.target && ev.target.closest ? ev.target.closest('[data-rev],[data-rev-open],[data-rev-ok],[data-rev-no],[data-rev-back],[data-rev-mode]') : null;
   if (!t) return;
   var r = revState();
+  if (t.getAttribute('data-rev-mode')) {
+    ev.preventDefault();
+    state.mode = t.getAttribute('data-rev-mode') === 'remote' ? 'remote' : 'physical';
+    try { idbPut('kv', { id: 'mode', v: state.mode }); } catch (e) {}
+    render(); return;
+  }
   if (t.getAttribute('data-rev')) { ev.preventDefault(); revSubmit(t.getAttribute('data-rev')); return; }
   if (t.getAttribute('data-rev-back')) { ev.preventDefault(); r.cur = null; render(); return; }
   if (t.getAttribute('data-rev-open')) {
