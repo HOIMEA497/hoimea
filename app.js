@@ -3127,6 +3127,7 @@ function revDecide(id, st, comment) {
     r.cur = null; revLoadList();
   }).catch(function () { r.busy = false; render(); });
 }
+var REV_KIND_AR = { ra: 'تقييم مخاطر', ep: 'خطة طوارئ', package: 'باكدج التقرير', report2: 'التقرير الشامل', checklist: 'التشيك ليست' };
 var REV_ST_AR = { pending: 'مستني مراجعة', approved: 'معتمد', needs_changes: 'محتاج تعديل' };
 function revBadge(x) {
   if (!x) return '<span class="pill">لم يبدأ</span>';
@@ -3190,20 +3191,20 @@ function viewReview() {
     h += '<h2 style="margin:18px 0 8px">معتمد — استكمل الصور</h2>';
     done.forEach(function (it) {
       h += '<button type="button" class="tile" style="width:100%;text-align:right" data-rev-open="' + it.id + '">' +
-        '<span class="tile-t">' + esc(it.site || 'موقع') + ' · ' + (it.kind === 'ra' ? 'تقييم مخاطر' : 'خطة طوارئ') + '</span>' +
+        '<span class="tile-t">' + esc(it.site || 'موقع') + ' · ' + REV_KIND_AR[it.kind] || it.kind + '</span>' +
         '<span class="tile-s">معتمد · ' + esc(it.by) + '</span></button>';
     });
   }
   items.forEach(function (it) {
     h += '<button type="button" class="tile" style="width:100%;text-align:right" data-rev-open="' + it.id + '">' +
-      '<span class="tile-t">' + esc(it.site || 'موقع') + ' · ' + (it.kind === 'ra' ? 'تقييم مخاطر' : 'خطة طوارئ') + '</span>' +
+      '<span class="tile-t">' + esc(it.site || 'موقع') + ' · ' + REV_KIND_AR[it.kind] || it.kind + '</span>' +
       '<span class="tile-s">' + esc(it.by) + ' · ' + esc(it.created_at) + ' · ' + (REV_ST_AR[it.status] || it.status) + '</span></button>';
   });
   return h;
 }
 function viewRevItem(it) {
   var h = '<button type="button" class="btn ghost" data-rev-back="1" style="min-height:44px;margin-bottom:10px">→ كل المراجعات</button>';
-  h += '<h1>' + (it.kind === 'ra' ? 'تقييم مخاطر' : 'خطة طوارئ') + '</h1>';
+  h += '<h1>' + REV_KIND_AR[it.kind] || it.kind + '</h1>';
   h += '<p class="sub">' + esc(it.site) + ' · ' + esc(it.section) + ' · ' + esc(it.by) + ' · ' + esc(it.created_at) + '</p>';
   h += '<p class="sub">الحالة: ' + revBadge(it) + '</p>';
   var d = it.data || {};
