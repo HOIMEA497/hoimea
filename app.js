@@ -3210,7 +3210,7 @@ function viewRevItem(it) {
   if (it.kind === 'ra' && d.risks && d.risks.length) {
     h += '<div class="card"><b>البنود (' + d.risks.length + ')</b>';
     d.risks.forEach(function (r0) {
-      var row = Array.isArray(r0) ? r0 : [r0];
+      var row = Array.isArray(r0) ? r0 : [r0.h || r0.n || '', r0.c || '', r0.s != null ? r0.s : '', r0.l != null ? r0.l : '', r0.score != null ? r0.score : ''];
       h += '<p class="sub">' + row.map(function (c) { return esc(String(c == null ? '' : c)); }).join(' | ') + '</p>';
     });
     if (d.note) h += '<p class="sub">ملاحظة: ' + esc(d.note) + '</p>';
@@ -3233,7 +3233,7 @@ function viewRevItem(it) {
   return h;
 }
 document.addEventListener('click', function (ev) {
-  var t = ev.target && ev.target.closest ? ev.target.closest('[data-rev],[data-rev-open],[data-rev-ok],[data-rev-no],[data-rev-back],[data-rev-mode]') : null;
+  var t = ev.target && ev.target.closest ? ev.target.closest('[data-rev],[data-rev-open],[data-rev-ok],[data-rev-no],[data-rev-back],[data-rev-mode],[data-rev-continue]') : null;
   if (!t) return;
   var r = revState();
   if (t.getAttribute('data-rev-mode')) {
