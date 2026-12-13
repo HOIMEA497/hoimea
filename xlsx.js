@@ -305,7 +305,213 @@ var XLSXBuilder = (function () {
     return out;
   }
 
-  return { build: build, thumb: thumb, EMU: EMU };
+  /* بناء ملف فيه أكتر من تاب (شيت) — نفس الستايل والنصوص المشتركة */
+  function buildMulti(opts) {
+    var sheets = (opts && opts.sheets) || [];
+    var sstList = [], sstMap = Object.create(null), sstRefs = 0;
+    function sid(text) {
+      var key = String(text);
+      if (!(key in sstMap)) { sstMap[key] = sstList.length; sstList.push(key); }
+      sstRefs++;
+      return sstMap[key];
+    }
+    var mediaSeq = 0;
+    var built = [];
+
+    sheets.forEach(function (sh) {
+      var MUL = sh.mul || 1;
+      var LW = sh.cols || [];
+      var XW = [];
+      for (var mi = 0; mi < LW.length; mi++) for (var mj = 0; mj < MUL; mj++) XW.push(LW[mi]);
+      var ncol = XW.length || 6;
+      var rows = sh.rows || [], images = sh.images || [], breaks = sh.breaks || [];
+      var merges = [], sheetRows = [];
+
+      rows.forEach(function (r, i) {
+        var rn = i + 1;
+        var attrs = ' r="' + rn + '"';
+        if (r.h) attrs += ' ht="' + r.h + '" customHeight="1"';
+        var cells = '', ci = 0;
+        (r.cells || []).forEach(function (cell) {
+          if (cell === null || cell === undefined) { ci++; return; }
+          var obj = (typeof cell === 'object') ? cell : { v: cell };
+          var span = obj.raw ? (obj.span || 1) : ((obj.span && obj.span > 1 ? obj.span : 1) * MUL);
+          var st = obj.s ? ' s="' + obj.s + '"' : '';
+          var val = obj.v;
+          if (val !== null && val !== undefined && val !== '') {
+            cells += '<c r="' + colName(ci + 1) + rn + '" t="s"' + st + '><v>' + sid(val) + '</v></c>';
+          } else if (st) {
+            cells += '<c r="' + colName(ci + 1) + rn + '"' + st + '/>';
+          }
+          if (span > 1) {
+            for (var k = 1; k < span; k++) {
+              if (ci + k < ncol) cells += '<c r="' + colName(ci + k + 1) + rn + '"' + (st || '') + '/>';
+            }
+            merges.push(colName(ci + 1) + rn + ':' + colName(Math.min(ci + span, ncol)) + rn);
+          }
+          ci += span;
+        });
+        sheetRows.push('<row' + attrs + '>' + cells + '</row>');
+      });
+
+      var drawing = '', drawingRels = '', media = [];
+      if (images.length) {
+        var anchors = '';
+        images.forEach(function (im, i) {
+          var id = i + 1;
+          var mediaName = 'image' + (++mediaSeq) + '.jpeg';
+          var cw = function (c) { return Math.round(((XW[c] || 8.43) * 7 + 5) * 9525); };
+          var rh = function (r) { var pt = (rows[r] && rows[r].h) || 18; return Math.round(pt * 96 / 72 * 9525); };
+          var fromCol = im.col * MUL;
+          var toCol = fromCol, toColOff = (im.colOff || 0) + im.cx, guard = 0;
+          while (toCol < ncol && toColOff > cw(toCol) && guard++ < 200) { toColOff -= cw(toCol); toCol++; }
+          if (toCol >= ncol) { toCol = ncol - 1; toColOff = Math.max(0, cw(ncol - 1) - 1); }
+          var toRow = im.row, toRowOff = (im.rowOff || 0) + im.cy, guard2 = 0;
+          while (toRow < rows.length && toRowOff > rh(toRow) && guard2++ < 5000) { toRowOff -= rh(toRow); toRow++; }
+          if (toRow >= rows.length) { toRow = Math.max(0, rows.length - 1); toRowOff = Math.max(0, rh(toRow) - 1); }
+          anchors += '<xdr:twoCellAnchor editAs="oneCell">' +
+            '<xdr:from><xdr:col>' + fromCol + '</xdr:col><xdr:colOff>' + (im.colOff || 0) + '</xdr:colOff>' +
+            '<xdr:row>' + im.row + '</xdr:row><xdr:rowOff>' + (im.rowOff || 0) + '</xdr:rowOff></xdr:from>' +
+            '<xdr:to><xdr:col>' + toCol + '</xdr:col><xdr:colOff>' + Math.round(toColOff) + '</xdr:colOff>' +
+            '<xdr:row>' + toRow + '</xdr:row><xdr:rowOff>' + Math.round(toRowOff) + '</xdr:rowOff></xdr:to>' +
+            '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="' + (id + 1) + '" name="img' + id + '"/>' +
+            '<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>' +
+            '<xdr:blipFill><a:blip r:embed="rId' + id + '"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>' +
+            '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + im.cx + '" cy="' + im.cy + '"/></a:xfrm>' +
+            '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>' +
+            '<xdr:clientData/></xdr:twoCellAnchor>';
+          drawingRels += '<Relationship Id="rId' + id + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/' + mediaName + '"/>';
+          media.push({ name: 'xl/media/' + mediaName, blob: im.blob });
+        });
+        drawing = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' + anchors + '</xdr:wsDr>';
+        drawingRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + drawingRels + '</Relationships>';
+      }
+
+      built.push({
+        name: String(sh.name || ('تاب ' + (built.length + 1))).replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 31),
+        sheetRows: sheetRows, merges: merges, cols: XW, ncol: ncol, breaks: breaks,
+        drawing: drawing, drawingRels: drawingRels, media: media
+      });
+    });
+
+    var parts = [];
+    var nS = built.length;
+    var overrides = '';
+    built.forEach(function (b, i) {
+      overrides += '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+      if (b.drawing) overrides += '<Override PartName="/xl/drawings/drawing' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>';
+    });
+
+    parts.push({ name: '[Content_Types].xml', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Default Extension="jpeg" ContentType="image/jpeg"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      overrides +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>' +
+      '<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>' +
+      '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' +
+      '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>' +
+      '</Types>' });
+
+    parts.push({ name: '_rels/.rels', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>' +
+      '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>' +
+      '</Relationships>' });
+
+    var nowIso = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+    parts.push({ name: 'docProps/core.xml', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"' +
+      ' xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/"' +
+      ' xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
+      '<dc:title>' + esc((opts && opts.title) || 'HOI Report') + '</dc:title>' +
+      '<dc:creator>HOIMEA</dc:creator><cp:lastModifiedBy>HOIMEA</cp:lastModifiedBy>' +
+      '<dcterms:created xsi:type="dcterms:W3CDTF">' + nowIso + '</dcterms:created>' +
+      '<dcterms:modified xsi:type="dcterms:W3CDTF">' + nowIso + '</dcterms:modified>' +
+      '</cp:coreProperties>' });
+
+    parts.push({ name: 'docProps/app.xml', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"' +
+      ' xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">' +
+      '<Application>HOIMEA</Application></Properties>' });
+
+    parts.push({ name: 'xl/workbook.xml', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<fileVersion appName="xl" lastEdited="7" lowestEdited="7" rupBuild="0"/><workbookPr/>' +
+      '<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="16384" windowHeight="8192"/></bookViews>' +
+      '<sheets>' + built.map(function (b, i) { return '<sheet name="' + esc(b.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets>' +
+      '<calcPr calcId="191029"/></workbook>' });
+
+    var wbRels = built.map(function (b, i) {
+      return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>';
+    }).join('');
+    wbRels += '<Relationship Id="rId' + (nS + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>';
+    wbRels += '<Relationship Id="rId' + (nS + 2) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>';
+    wbRels += '<Relationship Id="rId' + (nS + 3) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>';
+    parts.push({ name: 'xl/_rels/workbook.xml.rels', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + wbRels + '</Relationships>' });
+
+    parts.push({ name: 'xl/styles.xml', text: stylesXml() });
+    parts.push({ name: 'xl/sharedStrings.xml', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="' + sstRefs + '" uniqueCount="' + sstList.length + '">' +
+      sstList.map(function (t) { return '<si><t xml:space="preserve">' + esc(t) + '</t></si>'; }).join('') +
+      '</sst>' });
+    parts.push({ name: 'xl/theme/theme1.xml', text: THEME_XML });
+
+    built.forEach(function (b, i) {
+      var colsXml = b.cols.map(function (w, ci2) { return '<col min="' + (ci2 + 1) + '" max="' + (ci2 + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('');
+      var breaksXml = b.breaks.length
+        ? '<rowBreaks count="' + b.breaks.length + '" manualBreakCount="' + b.breaks.length + '">' + b.breaks.map(function (x) { return '<brk id="' + x + '" max="16383" man="1"/>'; }).join('') + '</rowBreaks>'
+        : '';
+      var mergeXml = b.merges.length
+        ? '<mergeCells count="' + b.merges.length + '">' + b.merges.map(function (m) { return '<mergeCell ref="' + m + '"/>'; }).join('') + '</mergeCells>'
+        : '';
+      parts.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', text:
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+        '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
+        '<dimension ref="A1:' + colName(b.ncol) + Math.max(1, b.sheetRows.length) + '"/>' +
+        '<sheetViews><sheetView rightToLeft="1"' + (i === 0 ? ' tabSelected="1"' : '') + ' workbookViewId="0"/></sheetViews>' +
+        '<sheetFormatPr defaultRowHeight="18"/><cols>' + colsXml + '</cols>' +
+        '<sheetData>' + b.sheetRows.join('') + '</sheetData>' + mergeXml +
+        '<printOptions horizontalCentered="1"/>' +
+        '<pageMargins left="0.3" right="0.3" top="0.35" bottom="0.35" header="0.2" footer="0.2"/>' +
+        '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>' + breaksXml +
+        (b.drawing ? '<drawing r:id="rId1"/>' : '') +
+        '</worksheet>' });
+      if (b.drawing) {
+        parts.push({ name: 'xl/worksheets/_rels/sheet' + (i + 1) + '.xml.rels', text:
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing' + (i + 1) + '.xml"/>' +
+          '</Relationships>' });
+        parts.push({ name: 'xl/drawings/drawing' + (i + 1) + '.xml', text: b.drawing });
+        parts.push({ name: 'xl/drawings/_rels/drawing' + (i + 1) + '.xml.rels', text: b.drawingRels });
+        b.media.forEach(function (m) { parts.push({ name: m.name, blob: m.blob }); });
+      }
+    });
+
+    var entries = parts.map(function (p) {
+      var blob = p.blob || new Blob([p.text], { type: 'application/xml' });
+      return { path: p.name, blob: blob, date: new Date() };
+    });
+    return buildZip(entries);
+  }
+
+  return { build: build, buildMulti: buildMulti, thumb: thumb, EMU: EMU };
 })();
 
 /* ============================================================
@@ -319,10 +525,29 @@ async function buildReportXlsx() {
   var PER_ROW = 3;
   var SPAN = NCOL / PER_ROW;
 
-  var rows = [];                     /* {h, cells} */
-  var images = [];                   /* {col, row, colOff, cx, cy, blob} */
-  var breaks = [];
+  /* تلات تابات في نفس الملف: التقرير / تقييم المخاطر / خطة الطوارئ */
+  var SHEETS = [
+    { name: 'التقرير', rows: [], images: [], breaks: [], usedPt: 0 },
+    { name: 'تقييم المخاطر', rows: [], images: [], breaks: [], usedPt: 0 },
+    { name: 'خطة الطوارئ', rows: [], images: [], breaks: [], usedPt: 0 }
+  ];
+  var cur = 0;
+  var rows = SHEETS[0].rows;         /* {h, cells} */
+  var images = SHEETS[0].images;     /* {col, row, colOff, cx, cy, blob} */
+  var breaks = SHEETS[0].breaks;
   var usedPt = 0;
+
+  function useSheet(i) {
+    SHEETS[cur].usedPt = usedPt;
+    cur = i;
+    rows = SHEETS[i].rows; images = SHEETS[i].images; breaks = SHEETS[i].breaks;
+    usedPt = SHEETS[i].usedPt || 0;
+  }
+  function headOf(title) {
+    pushRow(34, [{ v: title, s: 1, span: NCOL }]);
+    pushRow(20, [{ v: pkgFolderName(), s: 9, span: NCOL }]);
+    pushRow(6, []);
+  }
 
   function pushRow(h, cells) {
     var hh = h || 18;
@@ -360,6 +585,7 @@ async function buildReportXlsx() {
   pushRow(6, []);
 
   /* ---- تقييم المخاطر HOI-QHS-F99 ---- */
+  useSheet(1); headOf('تقييم المخاطر');
   bar('تقييم المخاطر (HOI-QHS-F99)');
   riskTextLines().slice(0, 1).forEach(function (l) { line(l, 3); });
   /* الجدول بنفس أعمدة الفورمة: الخطر | من المعرض للخطر | التحكم فى المخاطر | الشدة | الاحتمالية | التقييم | مطابق/غير مطابق */
@@ -380,6 +606,7 @@ async function buildReportXlsx() {
   riskExtraLines().forEach(function (l) { line(l, 7); });
   riskTailLines().forEach(function (l) { line(l, 4); });
   pushRow(6, []);
+  useSheet(2); headOf('خطة الطوارئ');
   bar('خطة طوارئ الموقع (F99)');
   f99Lines().forEach(function (l) {
     pushRow(24, [{ v: l[0], s: 3, span: 2 }, { v: l[1] || '-', s: 4, span: NCOL - 2 }]);
@@ -387,6 +614,7 @@ async function buildReportXlsx() {
   pushRow(6, []);
 
   /* ---- ملخص الملاحظات ---- */
+  useSheet(0);
   bar('ملخص الملاحظات');
   var anySummary = false;
   STEPS.forEach(function (st) {
@@ -514,7 +742,9 @@ async function buildReportXlsx() {
   pushRow(34, [{ v: 'الصور الأصلية محفوظة زي ما الكاميرا طلعتها من غير أي تعديل ولا قص ولا ضغط في فولدر _Original، ' +
     'وكل صورة في الفولدرات عليها ختم التاريخ والساعة بس. بصمة sha256 لكل صورة في INDEX.txt.', s: 8, span: NCOL }]);
 
-  return await XLSXBuilder.build({ cols: COLS, mul: 2, rows: rows, images: images, breaks: breaks, tab: 'التقرير' });
+  return await XLSXBuilder.buildMulti({ title: 'HOI Report', sheets: SHEETS.map(function (s) {
+    return { name: s.name, cols: COLS, mul: 2, rows: s.rows, images: s.images, breaks: s.breaks };
+  }) });
 }
 
 async function doExcelShare() {
