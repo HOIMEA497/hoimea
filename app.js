@@ -323,6 +323,12 @@ function drvEnsure() {
   var d = r.drv;
   ['name', 'date', 'plate', 'emp', 'empid', 'mobile'].forEach(function (k) { if (typeof d[k] !== 'string') d[k] = ''; });
   d.q = d.q || {}; d.c = d.c || {};
+  /* مربوطة بفورم بداية التقرير: بتتعبّى لوحدها وبتتابع لو اتغيّرت هناك، إلا لو المستخدم كتب فيها بنفسه */
+  [['name', 'driver'], ['date', 'date'], ['plate', 'plate']].forEach(function (pr) {
+    var src = state.meta[pr[1]] || '';
+    var last = d['_src_' + pr[0]] || '';
+    if (!d[pr[0]] || d[pr[0]] === last) { d[pr[0]] = src; d['_src_' + pr[0]] = src; }
+  });
   return d;
 }
 function drvMissing() {
@@ -342,6 +348,12 @@ function vehEnsure() {
   var v = r.veh;
   ['name', 'date', 'site', 'ctype', 'carno', 'mgr'].forEach(function (k) { if (typeof v[k] !== 'string') v[k] = ''; });
   v.a = v.a || {}; v.notes = v.notes || {};
+  /* مربوطة بفورم بداية التقرير: رقم الموقع، اسم السواق، رقم السيارة (اللوحة)، التاريخ */
+  [['site', 'siteName'], ['name', 'driver'], ['carno', 'plate'], ['date', 'date']].forEach(function (pr) {
+    var src = state.meta[pr[1]] || '';
+    var last = v['_src_' + pr[0]] || '';
+    if (!v[pr[0]] || v[pr[0]] === last) { v[pr[0]] = src; v['_src_' + pr[0]] = src; }
+  });
   return v;
 }
 function vehMissing() {
@@ -437,7 +449,7 @@ function viewTbt() {
 }
 function viewDrv() {
   var d = drvEnsure(), m = drvMissing();
-  var h = resetBtnHtml() + formHead('open-tbt', 'Toolbox Talk', 'Driver Safety &amp; Quality Evaluation', 'HOI-QHS-F100 · تقييم سلامة وجودة السائق · التعليق إجباري مع «لا»');
+  var h = resetBtnHtml() + formHead('open-tbt', 'Toolbox Talk', 'نموذج تقييم السائق', 'HOI-QHS-F100 · تقييم سلامة وجودة السائق · التعليق إجباري مع «لا»');
   h += '<p class="sub">' + (m.length ? 'ناقص ' + m.length + ': ' + m.slice(0, 3).join(' · ') : 'الفورمة مكتملة') + '</p>';
   h += '<div class="card"><div class="field"><label>اسم السائق</label><input data-drvf="name" value="' + esc(d.name) + '"></div>' +
     '<div class="field"><label>التاريخ</label><input data-drvf="date" value="' + esc(d.date) + '" placeholder="YYYY-MM-DD"></div>' +
@@ -451,7 +463,7 @@ function viewDrv() {
 }
 function viewVeh() {
   var v = vehEnsure(), m = vehMissing();
-  var h = resetBtnHtml() + formHead('open-drv', 'تقييم السائق', 'Vehicle Daily Check-up', 'HOI-QHS-F100 · فحص السيارة اليومي · الملاحظة إجبارية مع «لا»');
+  var h = resetBtnHtml() + formHead('open-drv', 'تقييم السائق', 'نموذج فحص السيارة', 'HOI-QHS-F100 · فحص السيارة اليومي · الملاحظة إجبارية مع «لا»');
   h += '<p class="sub">' + (m.length ? 'ناقص ' + m.length + ': ' + m.slice(0, 3).join(' · ') : 'الفورمة مكتملة') + '</p>';
   h += '<div class="card"><div class="field"><label>اسم السائق</label><input data-vehf="name" value="' + esc(v.name) + '"></div>' +
     '<div class="field"><label>التاريخ</label><input data-vehf="date" value="' + esc(v.date) + '" placeholder="YYYY-MM-DD"></div>' +
