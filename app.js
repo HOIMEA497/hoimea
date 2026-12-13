@@ -938,6 +938,7 @@ function render() {
   else if (state.screen === 'drv') html = viewDrv();
   else if (state.screen === 'veh') html = viewVeh();
   else if (state.screen === 'appr') html = viewAppr();
+  else if (state.screen === 'review') { if (revState().items === null && revState().site === null && !revState().busy) { if (revRole() === 'safety' || revRole() === 'owner' || revRole() === 'admin') revLoadList(); else revLoadSite(); } html = viewReview(); }
   else if (state.screen === 'steps') html = viewSteps();
   else if (state.screen === 'step') html = viewStep();
   else if (state.screen === 'export') html = viewExport();
@@ -2912,6 +2913,14 @@ function viewHome() {
     '<span class="tile-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.2l5 2.8-5 2.8z"/></svg></span>' +
     '<span class="tile-t">HOI Awareness</span>' +
     '<span class="tile-s">فيديوهات التوعية</span></button>';
+  var _rv = '';
+  try { _rv = localStorage.getItem('hoimea.role') || ''; } catch (e) {}
+  if (_rv === 'owner' || _rv === 'admin' || _rv === 'safety' || _rv === 'lead') {
+    h += '<button type="button" class="tile" data-nav="review">' +
+      '<span class="tile-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 12l2 2 4-4"/><rect x="4" y="4" width="16" height="16" rx="2"/></svg></span>' +
+      '<span class="tile-t">المراجعات</span>' +
+      '<span class="tile-s">تقييم المخاطر وخطة الطوارئ</span></button>';
+  }
   h += '</div>';
   return h;
 }
@@ -3036,6 +3045,148 @@ function renderMatrixList() {
   if (el) el.innerHTML = mxListHtml();
 }
 
+
+/* ============ مراجعة تقييم المخاطر وخطة الطوارئ ============ */
+var REVIEW_URL = String(CONFIG.dataUrl || '').replace(/rapid-task\/?$/, 'review');
+function revToken() { try { return localStorage.getItem('hoimea.token') || ''; } catch (e) { return ''; } }
+function revRole() { try { return localStorage.getItem('hoimea.role') || ''; } catch (e) { return ''; } }
+function revState() { if (!state.rev) state.rev = { items: null, busy: false, err: '', cur: null, site: null, comment: '' }; return state.rev; }
+function revFetch(q, opts) {
+  opts = opts || {};
+  opts.headers = Object.assign({ 'x-user-token': revToken() }, opts.headers || {});
+  if (opts.body && typeof opts.body !== 'string') {
+    opts.headers['content-type'] = 'application/json';
+    opts.body = JSON.stringify(opts.body);
+  }
+  return fetch(REVIEW_URL + q, opts).then(function (r) { return r.json().catch(function () { return { ok: false }; }); });
+}
+function revLoadList() {
+  var r = revState(); r.busy = true; r.err = ''; render();
+  revFetch('?list=1').then(function (j) {
+    r.busy = false; r.items = (j && j.ok && j.items) || [];
+    if (!j || !j.ok) r.err = (j && j.error) || 'مش عارفين نجيب اللستة';
+    render();
+  }).catch(function () { r.busy = false; r.err = 'مفيش اتصال'; render(); });
+}
+function revLoadSite() {
+  var r = revState(); r.busy = true; render();
+  revFetch('?site=1&pkg=' + encodeURIComponent(apprPkgId())).then(function (j) {
+    r.busy = false; r.site = (j && j.ok) ? j : null; render();
+  }).catch(function () { r.busy = false; render(); });
+}
+function revSubmit(kind) {
+  var r = revState();
+  if (r.busy) return;
+  var payload = kind === 'ra'
+    ? { risks: riskFormRows(), note: (state.globalNote || '').trim() }
+    : { lines: f99Lines() };
+  r.busy = true; render(); toast('بنبعت للمراجعة...');
+  revFetch('?submit=1', { method: 'POST', body: {
+    kind: kind, pkg: apprPkgId(), site: (state.meta.siteName || ''), section: (state.meta.section || ''),
+    officer: (state.meta.officer || ''), data: payload
+  } }).then(function (j) {
+    r.busy = false;
+    toast(j && j.ok ? 'اتبعت للمراجعة' : ('مش اتبعت: ' + ((j && j.error) || 'خطأ')));
+    revLoadSite();
+  }).catch(function () { r.busy = false; toast('مفيش اتصال'); render(); });
+}
+function revDecide(id, st, comment) {
+  var r = revState();
+  if (r.busy) return;
+  r.busy = true; render();
+  revFetch('?decide=1', { method: 'POST', body: { id: id, status: st, comment: comment || '' } }).then(function (j) {
+    r.busy = false;
+    toast(j && j.ok ? (st === 'approved' ? 'تم الاعتماد' : 'رجع للتعديل') : ('مش اتحفظ: ' + ((j && j.error) || 'خطأ')));
+    r.cur = null; revLoadList();
+  }).catch(function () { r.busy = false; render(); });
+}
+var REV_ST_AR = { pending: 'مستني مراجعة', approved: 'معتمد', needs_changes: 'محتاج تعديل' };
+function revBadge(x) {
+  if (!x) return '<span class="pill">لم يبدأ</span>';
+  var cls = x.status === 'approved' ? 'ok' : (x.status === 'needs_changes' ? 'bad' : 'warn');
+  return '<span class="pill ' + cls + '">' + (REV_ST_AR[x.status] || x.status) + '</span>';
+}
+function viewReview() {
+  var r = revState();
+  if (r.busy && !r.items) return '<h1>المراجعات</h1><p class="sub">بنجيب البيانات...</p>';
+  if (r.cur) return viewRevItem(r.cur);
+  var role = revRole();
+  var reviewer = (role === 'owner' || role === 'admin' || role === 'safety');
+  var h = '<h1>المراجعات</h1>';
+  if (r.err) h += '<div class="issue bad">' + esc(r.err) + '</div>';
+  if (!reviewer) {
+    /* المهندس/التيم ليدر: حالة موقعي وإرسال للمراجعة */
+    var s = r.site;
+    h += '<div class="card"><b>' + esc(state.meta.siteName || 'موقع') + '</b>' +
+      '<p class="sub">تقييم المخاطر: ' + revBadge(s && s.ra) + '</p>' +
+      '<p class="sub">خطة الطوارئ: ' + revBadge(s && s.ep) + '</p></div>';
+    if (s && s.ra && s.ra.comment && s.ra.status === 'needs_changes') h += '<div class="issue bad"><b>مطلوب تعديل (تقييم المخاطر)</b>' + esc(s.ra.comment) + '</div>';
+    if (s && s.ep && s.ep.comment && s.ep.status === 'needs_changes') h += '<div class="issue bad"><b>مطلوب تعديل (خطة الطوارئ)</b>' + esc(s.ep.comment) + '</div>';
+    h += '<div class="btn-row"><button type="button" class="btn" data-rev="ra">إرسال تقييم المخاطر للمراجعة</button></div>';
+    h += '<div class="btn-row"><button type="button" class="btn" data-rev="ep">إرسال خطة الطوارئ للمراجعة</button></div>';
+    return h;
+  }
+  /* مسؤول السلامة: قائمة مستني مراجعتك */
+  var items = r.items || [];
+  h += '<p class="sub">مستني مراجعتك: ' + items.length + '</p>';
+  if (!items.length) h += '<div class="card"><b>مفيش حاجة مستنية</b><p class="sub">كل التقييمات والخطط المرسلة اتراجعت.</p></div>';
+  items.forEach(function (it) {
+    h += '<button type="button" class="tile" style="width:100%;text-align:right" data-rev-open="' + it.id + '">' +
+      '<span class="tile-t">' + esc(it.site || 'موقع') + ' · ' + (it.kind === 'ra' ? 'تقييم مخاطر' : 'خطة طوارئ') + '</span>' +
+      '<span class="tile-s">' + esc(it.by) + ' · ' + esc(it.created_at) + ' · ' + (REV_ST_AR[it.status] || it.status) + '</span></button>';
+  });
+  return h;
+}
+function viewRevItem(it) {
+  var h = '<button type="button" class="btn ghost" data-rev-back="1" style="min-height:44px;margin-bottom:10px">→ كل المراجعات</button>';
+  h += '<h1>' + (it.kind === 'ra' ? 'تقييم مخاطر' : 'خطة طوارئ') + '</h1>';
+  h += '<p class="sub">' + esc(it.site) + ' · ' + esc(it.section) + ' · ' + esc(it.by) + ' · ' + esc(it.created_at) + '</p>';
+  h += '<p class="sub">الحالة: ' + revBadge(it) + '</p>';
+  var d = it.data || {};
+  if (it.kind === 'ra' && d.risks && d.risks.length) {
+    h += '<div class="card"><b>البنود (' + d.risks.length + ')</b>';
+    d.risks.forEach(function (r0) {
+      var row = Array.isArray(r0) ? r0 : [r0];
+      h += '<p class="sub">' + row.map(function (c) { return esc(String(c == null ? '' : c)); }).join(' | ') + '</p>';
+    });
+    if (d.note) h += '<p class="sub">ملاحظة: ' + esc(d.note) + '</p>';
+    h += '</div>';
+  } else if (it.kind === 'ep' && d.lines && d.lines.length) {
+    h += '<div class="card"><b>الخطة</b>';
+    d.lines.forEach(function (l) {
+      h += '<p class="sub">' + esc(Array.isArray(l) ? (l[0] + ': ' + (l[1] || '-')) : String(l)) + '</p>';
+    });
+    h += '</div>';
+  }
+  h += '<div class="card"><b>القرار</b>' +
+    '<div class="btn-row"><button type="button" class="btn" data-rev-ok="' + it.id + '">اعتماد</button></div>' +
+    '<label class="sub">سبب الرجوع للتعديل (إجباري لو هترجع)</label>' +
+    '<input id="revcm" type="text" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cdd8e4;border-radius:10px" />' +
+    '<div class="btn-row"><button type="button" class="btn danger" data-rev-no="' + it.id + '">رجوع للتعديل</button></div></div>';
+  return h;
+}
+document.addEventListener('click', function (ev) {
+  var t = ev.target && ev.target.closest ? ev.target.closest('[data-rev],[data-rev-open],[data-rev-ok],[data-rev-no],[data-rev-back]') : null;
+  if (!t) return;
+  var r = revState();
+  if (t.getAttribute('data-rev')) { ev.preventDefault(); revSubmit(t.getAttribute('data-rev')); return; }
+  if (t.getAttribute('data-rev-back')) { ev.preventDefault(); r.cur = null; render(); return; }
+  if (t.getAttribute('data-rev-open')) {
+    ev.preventDefault();
+    var id = Number(t.getAttribute('data-rev-open'));
+    r.cur = (r.items || []).filter(function (x) { return Number(x.id) === id; })[0] || null;
+    render(); return;
+  }
+  if (t.getAttribute('data-rev-ok')) { ev.preventDefault(); revDecide(Number(t.getAttribute('data-rev-ok')), 'approved', ''); return; }
+  if (t.getAttribute('data-rev-no')) {
+    ev.preventDefault();
+    var el = document.getElementById('revcm');
+    var cm = el ? String(el.value || '').trim() : '';
+    if (!cm) { toast('اكتب سبب الرجوع'); return; }
+    revDecide(Number(t.getAttribute('data-rev-no')), 'needs_changes', cm);
+    return;
+  }
+});
 
 function viewMatrix() {
   var back = '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:12px">→ الرئيسية</button>';
