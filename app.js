@@ -3182,9 +3182,18 @@ function viewReview() {
     return h;
   }
   /* مسؤول السلامة: قائمة مستني مراجعتك */
-  var items = r.items || [];
+  var items = (r.items || []).filter(function (x) { return x.status !== 'approved'; });
+  var done = (r.items || []).filter(function (x) { return x.status === 'approved'; });
   h += '<p class="sub">مستني مراجعتك: ' + items.length + '</p>';
   if (!items.length) h += '<div class="card"><b>مفيش حاجة مستنية</b><p class="sub">كل التقييمات والخطط المرسلة اتراجعت.</p></div>';
+  if (done.length) {
+    h += '<h2 style="margin:18px 0 8px">معتمد — استكمل الصور</h2>';
+    done.forEach(function (it) {
+      h += '<button type="button" class="tile" style="width:100%;text-align:right" data-rev-open="' + it.id + '">' +
+        '<span class="tile-t">' + esc(it.site || 'موقع') + ' · ' + (it.kind === 'ra' ? 'تقييم مخاطر' : 'خطة طوارئ') + '</span>' +
+        '<span class="tile-s">معتمد · ' + esc(it.by) + '</span></button>';
+    });
+  }
   items.forEach(function (it) {
     h += '<button type="button" class="tile" style="width:100%;text-align:right" data-rev-open="' + it.id + '">' +
       '<span class="tile-t">' + esc(it.site || 'موقع') + ' · ' + (it.kind === 'ra' ? 'تقييم مخاطر' : 'خطة طوارئ') + '</span>' +
