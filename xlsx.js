@@ -517,7 +517,9 @@ var XLSXBuilder = (function () {
 /* ============================================================
    تقرير Excel للتطبيق
    ============================================================ */
-async function buildReportXlsx() {
+async function buildReportXlsx(opts) {
+  opts = opts || {};
+  var approvalOnly = !!opts.approvalOnly;   /* ريموت: باكدج الاعتماد بدون بنود الشغل */
   var NCOL = 6;
   var COLS = [19, 19, 19, 19, 19, 19];
   var PAGE_PT = 545;                 /* ارتفاع الصفحة المتاح تقريباً (A4 أفقي) */
@@ -679,6 +681,8 @@ async function buildReportXlsx() {
   for (var fi = 0; fi < FOLDERS.length; fi++) {
     var folder = FOLDERS[fi];
     var fsteps = STEPS.filter(function (s) { return s.folder === folder; });
+    if (approvalOnly && folder === 'Work') fsteps = [];
+    if (approvalOnly && folder === 'RiskPhotos') fsteps = [];
     if (!fsteps.length) continue;
     var folderShots = state.shots.filter(function (s) { return s.folder === folder; });
     var barPending = true;           /* بار الفولدر بينزل مع أول بلوك خطوة، ما ينزلش لوحده في آخر صفحة */
@@ -768,7 +772,15 @@ async function buildReportXlsx() {
   pushRow(34, [{ v: 'الصور الأصلية محفوظة زي ما الكاميرا طلعتها من غير أي تعديل ولا قص ولا ضغط في فولدر _Original، ' +
     'وكل صورة في الفولدرات عليها ختم التاريخ والساعة بس. بصمة sha256 لكل صورة في INDEX.txt.', s: 8, span: NCOL }]);
 
-  return await XLSXBuilder.buildMulti({ title: 'HOI Report', sheets: SHEETS.map(function (s) {
+  var order = opts.mode === 'remote'
+    ? ['تقييم المخاطر', 'خطة الطوارئ', 'فحص السيارة', 'تقييم السواق', 'التقرير']
+    : ['خطة الطوارئ', 'تقييم المخاطر', 'التقرير', 'فحص السيارة', 'تقييم السواق'];
+  var byName = {};
+  SHEETS.forEach(function (s) { byName[s.name] = s; });
+  var ordered = [];
+  order.forEach(function (n) { if (byName[n]) { ordered.push(byName[n]); delete byName[n]; } });
+  Object.keys(byName).forEach(function (n) { ordered.push(byName[n]); });
+  return await XLSXBuilder.buildMulti({ title: 'HOI Report', sheets: ordered.map(function (s) {
     return { name: s.name, cols: COLS, mul: 2, rows: s.rows, images: s.images, breaks: s.breaks };
   }) });
 }

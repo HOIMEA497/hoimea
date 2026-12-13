@@ -2584,7 +2584,10 @@ async function doSendReport() {
     await ensureExportAssets();
     sendProg('بنجهّز ملف الإكسل...', 14);
     await hoiLoad(['xlsx.js']);
-    var blob = await buildReportXlsx();
+    var revSite = null;
+    try { revSite = (revState().site && revState().site.pkg === apprPkgId()) ? revState().site : null; } catch (e) {}
+    var approvalOnly = (state.mode === 'remote') && !(revSite && revSite.package && revSite.package.status === 'approved');
+    var blob = await buildReportXlsx({ mode: state.mode || 'physical', approvalOnly: approvalOnly });
     var nm = 'REPORT-' + pkgFolderName().replace(/\s+/g, '_') + '.xlsx';
     if (!HOIAUTH()) throw { kind: 'http', status: 401 };
     var siteField = ((state.meta.siteName || '') + ' ' + (state.meta.section || '')).trim();
@@ -2614,6 +2617,9 @@ async function doSendReport() {
     if (res.status < 200 || res.status >= 300) throw { kind: 'http', status: res.status };
     state.sentAt = Date.now();
     /* نفس الملف اللي اتبعت بنحفظ نسخة منه على السيرفر كمان، عشان يبقى قابل للتنزيل بعدين */
+    if ((state.mode || 'physical') === 'physical' && revRole() === 'safety') {
+      try { await revFetch('?submit=1', { method: 'POST', body: { kind: 'package', pkg: apprPkgId(), site: (state.meta.siteName || ''), section: (state.meta.section || ''), officer: (state.meta.officer || ''), mode: 'physical', data: { shots: state.shots.length, steps: STEPS.length, completed_by: 'safety' } } }); } catch (e) {}
+    }
     sendProg('بنحفظ نسخة من التقرير على السيرفر...', 92);
     await storeSentFile(blob, nm, siteField, state.meta.officer || '', state.meta.date || todayISO());
     state.sending = false;
@@ -3207,6 +3213,9 @@ function viewRevItem(it) {
     });
     h += '</div>';
   }
+  if ((state.mode || 'physical') === 'physical' && revRole() === 'safety' && it.status === 'approved') {
+    h += '<div class="btn-row"><button type="button" class="btn" data-rev-continue="' + it.id + '">استكمل الصور</button></div>';
+  }
   h += '<div class="card"><b>القرار</b>' +
     '<div class="btn-row"><button type="button" class="btn" data-rev-ok="' + it.id + '">اعتماد</button></div>' +
     '<label class="sub">سبب الرجوع للتعديل (إجباري لو هترجع)</label>' +
@@ -3230,6 +3239,18 @@ document.addEventListener('click', function (ev) {
     ev.preventDefault();
     var id = Number(t.getAttribute('data-rev-open'));
     r.cur = (r.items || []).filter(function (x) { return Number(x.id) === id; })[0] || null;
+    render(); return;
+  }
+  if (t.getAttribute('data-rev-continue')) {
+    ev.preventDefault();
+    var cur = r.cur || {};
+    state.meta.siteName = cur.site || state.meta.siteName;
+    state.meta.section = cur.section || state.meta.section;
+    state.meta.officer = (localStorage.getItem('hoimea.name') || state.meta.officer);
+    state.meta.date = todayISO();
+    state.mode = 'physical';
+    r.cur = null;
+    state.screen = 'steps';
     render(); return;
   }
   if (t.getAttribute('data-rev-ok')) { ev.preventDefault(); revDecide(Number(t.getAttribute('data-rev-ok')), 'approved', ''); return; }
