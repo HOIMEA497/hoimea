@@ -1132,16 +1132,22 @@ function teamList() {
 }
 function viewMode() {
   var mode = state.mode || 'physical';
-  var h = '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:10px">→ الرئيسية</button>';
-  h += '<h1>HOI Report</h1><p class="sub">اختار طريقة التقرير الأول</p>';
-  h += '<button type="button" class="tile' + (mode === 'physical' ? ' primary' : '') + '" style="width:100%;text-align:right" data-mode="physical">' +
-    '<span class="tile-t">فيزيكال</span>' +
-    '<span class="tile-s">مسؤول السلامة يعتمد تقييم المخاطر وخطة الطوارئ، وبعدها تستكمل باقي صور الموقع</span></button>';
-  h += '<button type="button" class="tile' + (mode === 'remote' ? ' primary' : '') + '" style="width:100%;text-align:right" data-mode="remote">' +
-    '<span class="tile-t">ريموت</span>' +
-    '<span class="tile-s">الإدارة (admin + owner) هي اللي تعتمد، والتقرير بيتبعت على تقريرين</span></button>';
+  var base = 'display:block;width:100%;box-sizing:border-box;text-align:right;border-radius:16px;padding:16px 18px;font-family:inherit;cursor:pointer;margin-top:10px;';
+  var on = base + 'background:#0b5fa5;border:1.5px solid #0b5fa5;color:#fff;';
+  var off = base + 'background:#fff;border:1.5px solid #d7e0ea;color:#12233a;';
+  var subOn = 'display:block;margin-top:6px;font-size:13.5px;line-height:1.7;color:rgba(255,255,255,.88)';
+  var subOff = 'display:block;margin-top:6px;font-size:13.5px;line-height:1.7;color:#5a6b80';
+  var h = '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:10px">\u2192 \u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629</button>';
+  h += '<h1>HOI Report</h1><p class="sub">\u0627\u062e\u062a\u0627\u0631 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062a\u0642\u0631\u064a\u0631 \u0627\u0644\u0623\u0648\u0644</p>';
+  h += '<button type="button" style="' + (mode === 'physical' ? on : off) + '" data-mode="physical">' +
+    '<span style="display:block;font-size:19px;font-weight:800">\u0641\u064a\u0632\u064a\u0643\u0627\u0644' + (mode === 'physical' ? ' \u00b7 \u0627\u0644\u0645\u062e\u062a\u0627\u0631' : '') + '</span>' +
+    '<span style="' + (mode === 'physical' ? subOn : subOff) + '">\u0645\u0633\u0624\u0648\u0644 \u0627\u0644\u0633\u0644\u0627\u0645\u0629 \u064a\u0639\u062a\u0645\u062f \u062a\u0642\u064a\u064a\u0645 \u0627\u0644\u0645\u062e\u0627\u0637\u0631 \u0648\u062e\u0637\u0629 \u0627\u0644\u0637\u0648\u0627\u0631\u0626\u060c \u0648\u0628\u0639\u062f\u0647\u0627 \u062a\u0633\u062a\u0643\u0645\u0644 \u0628\u0627\u0642\u064a \u0635\u0648\u0631 \u0627\u0644\u0645\u0648\u0642\u0639</span></button>';
+  h += '<button type="button" style="' + (mode === 'remote' ? on : off) + '" data-mode="remote">' +
+    '<span style="display:block;font-size:19px;font-weight:800">\u0631\u064a\u0645\u0648\u062a' + (mode === 'remote' ? ' \u00b7 \u0627\u0644\u0645\u062e\u062a\u0627\u0631' : '') + '</span>' +
+    '<span style="' + (mode === 'remote' ? subOn : subOff) + '">\u0627\u0644\u0625\u062f\u0627\u0631\u0629 (admin + owner) \u0647\u064a \u0627\u0644\u0644\u064a \u062a\u0639\u062a\u0645\u062f\u060c \u0648\u0627\u0644\u062a\u0642\u0631\u064a\u0631 \u0628\u064a\u062a\u0628\u0639\u062a \u0639\u0644\u0649 \u062a\u0642\u0631\u064a\u0631\u064a\u0646</span></button>';
   return h;
 }
+
 function viewStart() {
   var m = state.meta;
   var eng = mxEngineers(m.contractor || '', mxDept(m.section));
