@@ -916,6 +916,16 @@ function lazyScreen(name, files, title, get) {
 function render() {
   if (render._last !== state.screen) { render._last = state.screen; _pendEdits = 0; }
 
+  /* فريق الميدان: فيزيكال بيوقف بعد تقييم المخاطر وخطة الطوارئ، وريموت مابيفتحش التقرير 2 قبل اعتماد التقرير 1 */
+  var _wr = revRole(), _wm = state.mode || 'physical';
+  if (_wr === 'field') {
+    if (_wm === 'physical' && ['ck','tbt','drv','veh','steps','step','export','report'].indexOf(state.screen) >= 0) state.screen = 'wait';
+    if (_wm === 'remote' && state.screen === 'report') {
+      var _pk0 = revState().site && revState().site.package;
+      if (!_pk0 || _pk0.status !== 'approved') state.screen = 'wait';
+    }
+  }
+
   syncChecklistStep();
   if (['steps','step','export','report','ck'].indexOf(state.screen) >= 0 && !riskComplete()) { state.screen = 'risk'; toast('كمّل تقييم المخاطر الأول: كل البنود إجبارية'); }
   if (['steps','step','export','report','ck'].indexOf(state.screen) >= 0 && !f99Complete()) { state.screen = 'f99'; toast('كمّل خطة الطوارئ F99 الأول: إلزامية'); }
@@ -931,6 +941,7 @@ function render() {
   else if (state.screen === 'matrix') html = viewMatrix();
   else if (state.screen === 'ppe') html = viewPPE();
   else if (state.screen === 'mode') html = viewMode();
+  else if (state.screen === 'wait') { if (!revState().site && !revState().busy) revLoadSite(); html = viewWait(); }
   else if (state.screen === 'start') html = viewStart();
   else if (state.screen === 'risk') html = viewRisk();
   else if (state.screen === 'f99') html = viewF99();
@@ -1002,7 +1013,7 @@ function renderTop() {
       tbk.innerHTML = '<span class="ar">→ </span>' + (isForm ? 'الرجوع' : 'الرئيسية');
     }
   }
-  if (['home','matrix','ppe','start','risk','f99','f99s','mode','review'].indexOf(state.screen) >= 0) { $topstat.textContent = ''; return; }
+  if (['home','matrix','ppe','start','risk','f99','f99s','mode','review','wait'].indexOf(state.screen) >= 0) { $topstat.textContent = ''; return; }
   $topstat.innerHTML = '<span class="mono">' + n + '</span> صورة · <span class="mono">' + d + '/' + listSteps().length + '</span> خطوة';
 }
 
@@ -1533,7 +1544,10 @@ function bindEvents() {
     var act = t.getAttribute('data-act');
     var stepId = t.getAttribute('data-step');
     if (riskClick(act, t)) return;
-    if (act === 'begin') { saveMeta(); state.screen = !riskComplete() ? 'risk' : (!f99Complete() ? 'f99' : 'steps'); render(); }
+    if (act === 'open-report') { state.screen = 'report'; render(); }
+    else if (act === 'edit-risk') { state.screen = 'risk'; render(); }
+    else if (act === 'edit-f99') { state.screen = 'f99'; render(); }
+    else if (act === 'begin') { saveMeta(); state.screen = !riskComplete() ? 'risk' : (!f99Complete() ? 'f99' : 'steps'); render(); }
     else if (act === 'resume') { saveMeta(); state.screen = !riskComplete() ? 'risk' : (!f99Complete() ? 'f99' : 'steps'); render(); }
     else if (act === 'open-step') { state.stepId = stepId; state.screen = 'step'; render(); }
     else if (act === 'capture') { startCapture(stepId); }
@@ -3155,6 +3169,42 @@ function revBadge(x) {
   var cls = x.status === 'approved' ? 'ok' : (x.status === 'needs_changes' ? 'bad' : 'warn');
   return '<span class="pill ' + cls + '">' + (REV_ST_AR[x.status] || x.status) + '</span>';
 }
+function viewWait() {
+  var r = revState();
+  var s0 = r.site;
+  var mode = state.mode || 'physical';
+  var back = '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:10px">→ الرئيسية</button>';
+  var h = back + '<h1>HOI Report</h1>';
+  if (r.busy && !s0) return h + '<p class="sub">بنجيب حالة المراجعة...</p>';
+  h += '<div class="card"><b>' + esc(state.meta.siteName || 'موقع') + '</b>';
+  if (mode === 'physical') {
+    h += '<p class="sub">تقييم المخاطر: ' + revBadge(s0 && s0.ra) + '</p>' +
+      '<p class="sub">خطة الطوارئ: ' + revBadge(s0 && s0.ep) + '</p></div>';
+    if (s0 && s0.ra && s0.ra.comment && s0.ra.status === 'needs_changes') h += '<div class="issue bad"><b>مطلوب تعديل (تقييم المخاطر)</b>' + esc(s0.ra.comment) + '</div>';
+    if (s0 && s0.ep && s0.ep.comment && s0.ep.status === 'needs_changes') h += '<div class="issue bad"><b>مطلوب تعديل (خطة الطوارئ)</b>' + esc(s0.ep.comment) + '</div>';
+    var raOk = !!(s0 && s0.ra && s0.ra.status === 'approved'), epOk = !!(s0 && s0.ep && s0.ep.status === 'approved');
+    h += '<div class="btn-row"><button type="button" class="btn ghost" data-act="edit-risk">تعديل تقييم المخاطر</button></div>';
+    h += '<div class="btn-row"><button type="button" class="btn ghost" data-act="edit-f99">تعديل خطة الطوارئ</button></div>';
+    if (!raOk) h += '<div class="btn-row"><button type="button" class="btn" data-rev="ra">إرسال تقييم المخاطر للمراجعة</button></div>';
+    if (!epOk) h += '<div class="btn-row"><button type="button" class="btn" data-rev="ep">إرسال خطة الطوارئ للمراجعة</button></div>';
+    if (raOk && epOk) h += '<div class="issue ok"><b>معتمد</b>مسؤول السلامة بيستكمل التشيك ليست وباقي صور الموقع من عنده.</div>';
+    else h += '<div class="issue warn"><b>واقف مستني اعتماد مسؤول السلامة</b>مش هتقدر تكمل للتشيك ليست ولا للصور — دي شغل مسؤول السلامة بعد الاعتماد.</div>';
+    return h;
+  }
+  var pk = s0 && s0.package, r2 = s0 && s0.report2;
+  h += '<p class="sub">التقرير 1 (الباكدج): ' + revBadge(pk) + '</p>' +
+    '<p class="sub">التقرير 2 (الشامل): ' + revBadge(r2) + '</p></div>';
+  if (pk && pk.comment && pk.status === 'needs_changes') h += '<div class="issue bad"><b>رجوع من الإدارة</b>' + esc(pk.comment) + '</div>';
+  if (!pk || pk.status === 'needs_changes') h += '<div class="btn-row"><button type="button" class="btn" data-rev="package">إرسال التقرير 1 للإدارة</button></div>';
+  if (pk && pk.status === 'approved') {
+    h += '<div class="issue ok"><b>التقرير 1 معتمد</b>تقدر تكمل التقرير 2 بعد الشغل.</div>';
+    if (!r2 || r2.status === 'needs_changes') h += '<div class="btn-row"><button type="button" class="btn" data-act="open-report">افتح التقرير 2</button></div>';
+  } else {
+    h += '<div class="issue warn"><b>واقف مستني اعتماد الإدارة</b>مفيش حاجة هتفتح لحد ما الأدمن يعتمد التقرير 1.</div>';
+  }
+  return h;
+}
+
 function viewReview() {
   var r = revState();
   var _back = '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:10px">→ الرئيسية</button>';
