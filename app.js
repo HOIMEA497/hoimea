@@ -618,7 +618,10 @@ var state = {
   ppe: { q:'', grp:'all', exp:'all', limit:40 }
 };
 var exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
-var APP_VER = '39';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
+var APP_VER = '40';   // بيتقرا على السيرفر عشان نعرف مين لسه على نسخة قديمة
+var STORE_MODE = 'xlsx';  /* إيه اللي بيتخزن على السيرفر بعد الإرسال:
+                             'xlsx' = نفس ملف الإكسل اللي بيتبعت (افتراضي - أصغر وأسرع)
+                             'zip'  = الباكدج الكامل (إكسل + PDF + الصور) - أبطأ وأكبر بكتير */
 
 /* الباكدج الشغال والباكدجات المقفولة.
    الصور نفسها بتفضل في نفس المكان في ذاكرة التطبيق؛ الباكدج مجرد قائمة
@@ -2519,6 +2522,7 @@ async function flushOutbox(manual, onlyId) {
       if (it.summary) fd.append('summary', it.summary);
       var res = await postReport(CONFIG.uploadUrl + '?report=1', fd, { 'x-app-ver': APP_VER, 'x-send-id': it.id });
       if (res.status < 200 || res.status >= 300) throw { kind: 'http', status: res.status };
+      try { await storeSentFile(it.blob, it.name, it.site || '', it.officer || '', it.date || todayISO()); } catch (e3) {}
       var same = pkgSig() === it.sig;
       await outboxDel(it.id);
       sentOk++;
@@ -2588,6 +2592,9 @@ async function doSendReport() {
     if (res.status === 401) await noteAuthRefused({ status: 401, clone: function () { return { json: function () { return Promise.resolve({}); }, text: function () { return Promise.resolve(res.responseText || ''); } }; }, json: function () { return Promise.resolve({}); }, text: function () { return Promise.resolve(res.responseText || ''); } });
     if (res.status < 200 || res.status >= 300) throw { kind: 'http', status: res.status };
     state.sentAt = Date.now();
+    /* نفس الملف اللي اتبعت بنحفظ نسخة منه على السيرفر كمان، عشان يبقى قابل للتنزيل بعدين */
+    sendProg('بنحفظ نسخة من التقرير على السيرفر...', 92);
+    await storeSentFile(blob, nm, siteField, state.meta.officer || '', state.meta.date || todayISO());
     state.sending = false;
     exportState.sendMs = Date.now() - tAll;
     var closed = await finishPackage('sent');
@@ -2664,6 +2671,40 @@ async function doUpload() {
 
 
 
+
+/* تخزين نسخة من الملف اللي اتبعت على سيرفر الشركة (باكدج) — لو فشل مش بيأثر على الإرسال */
+async function storeSentFile(blob, name, site, officer, date) {
+  if (!CONFIG.uploadUrl || !HOIAUTH() || navigator.onLine === false) return false;
+  var body = blob, fname = name || 'REPORT.xlsx', mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  if (STORE_MODE === 'zip') {
+    /* الباكدج الكامل: بنستخدم نفس مسار «جهّز الباكدج» */
+    try {
+      await doBuild();
+      if (exportState.blob) { body = exportState.blob; fname = exportState.name || 'package.zip'; mime = 'application/zip'; }
+    } catch (e) {}
+  }
+  if (!body) return false;
+  try {
+    var fd = new FormData();
+    fd.append('file', new File([body], fname, { type: mime }));
+    fd.append('site', site || '');
+    fd.append('officer', officer || '');
+    fd.append('date', date || todayISO());
+    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var tm = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 20000) : null;
+    var res = await fetch(CONFIG.uploadUrl, {
+      method: 'POST',
+      headers: { 'x-app-ver': APP_VER },
+      body: fd,
+      signal: ctl ? ctl.signal : undefined
+    });
+    if (tm) clearTimeout(tm);
+    if (res.status === 401) await noteAuthRefused(res);
+    return res.ok;
+  } catch (e) {
+    return false;
+  }
+}
 
 /* ---- capture: native camera in the APK, file input in the browser ---- */
 function startCapture(stepId) {
