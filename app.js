@@ -916,25 +916,31 @@ function lazyScreen(name, files, title, get) {
 function render() {
   if (render._last !== state.screen) { render._last = state.screen; _pendEdits = 0; }
 
-  /* فريق الميدان: فيزيكال بيوقف بعد تقييم المخاطر وخطة الطوارئ، وريموت مابيفتحش التقرير 2 قبل اعتماد التقرير 1 */
+  /* فريق الميدان في الفيزيكال: خمسة نماذج بالترتيب (تقييم مخاطر، خطة طوارئ، فحص العربية، تقييم السواق، نموذج المحاضرة)
+     وبعدها يقف مستني اعتماد مسؤول السلامة. التشيك ليست والصور شغل مسؤول السلامة بس. */
   var _wr = revRole(), _wm = state.mode || 'physical';
-  if (_wr === 'field') {
-    if (_wm === 'physical' && ['ck','tbt','drv','veh','steps','step','export','report'].indexOf(state.screen) >= 0) state.screen = 'wait';
-    if (_wm === 'remote' && state.screen === 'report') {
-      var _pk0 = revState().site && revState().site.package;
-      if (!_pk0 || _pk0.status !== 'approved') state.screen = 'wait';
-    }
+  var _fieldPhys = (_wr === 'field' && _wm === 'physical');
+  if (_fieldPhys) {
+    var _next5 = !riskComplete() ? 'risk' : (!f99Complete() ? 'f99' : (!vehComplete() ? 'veh' : (!drvComplete() ? 'drv' : (!tbtComplete() ? 'tbt' : 'wait'))));
+    if (['ck','steps','step','export','report'].indexOf(state.screen) >= 0) state.screen = _next5;
+    else if (state.screen === 'drv' && (!riskComplete() || !f99Complete() || !vehComplete())) state.screen = _next5;
+    else if (state.screen === 'tbt' && (!riskComplete() || !f99Complete() || !vehComplete() || !drvComplete())) state.screen = _next5;
+  } else if (_wr === 'field' && _wm === 'remote' && state.screen === 'report') {
+    var _pk0 = revState().site && revState().site.package;
+    if (!_pk0 || _pk0.status !== 'approved') state.screen = 'wait';
   }
 
   syncChecklistStep();
-  if (['steps','step','export','report','ck'].indexOf(state.screen) >= 0 && !riskComplete()) { state.screen = 'risk'; toast('كمّل تقييم المخاطر الأول: كل البنود إجبارية'); }
-  if (['steps','step','export','report','ck'].indexOf(state.screen) >= 0 && !f99Complete()) { state.screen = 'f99'; toast('كمّل خطة الطوارئ F99 الأول: إلزامية'); }
-  /* بعد F99 على طول: التشيك ليست بتظهر لوحدها لو فيه مسؤول سلامة، ومتظهرش خالص لو «بدون مسؤول» */
-  if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !ckComplete()) { state.screen = 'ck'; }
-  if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !tbtComplete()) { state.screen = 'tbt'; }
-  if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !drvComplete()) { state.screen = 'drv'; }
-  if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !vehComplete()) { state.screen = 'veh'; }
-  if (['ck','tbt','drv','veh'].indexOf(state.screen) >= 0 && !checklistOn()) state.screen = 'steps';
+  if (!_fieldPhys) {
+    if (['steps','step','export','report','ck'].indexOf(state.screen) >= 0 && !riskComplete()) { state.screen = 'risk'; toast('كمّل تقييم المخاطر الأول: كل البنود إجبارية'); }
+    if (['steps','step','export','report','ck'].indexOf(state.screen) >= 0 && !f99Complete()) { state.screen = 'f99'; toast('كمّل خطة الطوارئ F99 الأول: إلزامية'); }
+    /* بعد F99 على طول: التشيك ليست بتظهر لوحدها لو فيه مسؤول سلامة، ومتظهرش خالص لو «بدون مسؤول» */
+    if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !ckComplete()) { state.screen = 'ck'; }
+    if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !tbtComplete()) { state.screen = 'tbt'; }
+    if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !drvComplete()) { state.screen = 'drv'; }
+    if (['steps','step','export','report'].indexOf(state.screen) >= 0 && !vehComplete()) { state.screen = 'veh'; }
+    if (['ck','tbt','drv','veh'].indexOf(state.screen) >= 0 && !checklistOn()) state.screen = 'steps';
+  }
   if (state.screen === 'start' && !_mxStartTried && mxNeedsSync()) { _mxStartTried = true; setTimeout(quietRefresh, 0); }
   var html = '';
   if (state.screen === 'home') html = viewHome();
@@ -1545,8 +1551,12 @@ function bindEvents() {
     var stepId = t.getAttribute('data-step');
     if (riskClick(act, t)) return;
     if (act === 'open-report') { state.screen = 'report'; render(); }
+    else if (act === 'ask-approval') { revAskApproval(); }
     else if (act === 'edit-risk') { state.screen = 'risk'; render(); }
     else if (act === 'edit-f99') { state.screen = 'f99'; render(); }
+    else if (act === 'edit-veh') { state.screen = 'veh'; render(); }
+    else if (act === 'edit-drv') { state.screen = 'drv'; render(); }
+    else if (act === 'edit-tbt') { state.screen = 'tbt'; render(); }
     else if (act === 'begin') { saveMeta(); state.screen = !riskComplete() ? 'risk' : (!f99Complete() ? 'f99' : 'steps'); render(); }
     else if (act === 'resume') { saveMeta(); state.screen = !riskComplete() ? 'risk' : (!f99Complete() ? 'f99' : 'steps'); render(); }
     else if (act === 'open-step') { state.stepId = stepId; state.screen = 'step'; render(); }
@@ -3137,20 +3147,62 @@ function revLoadSite() {
 }
 function revSubmit(kind) {
   var r = revState();
-  if (r.busy) return;
-  var payload = kind === 'ra'
-    ? { risks: riskFormRows(), note: (state.globalNote || '').trim() }
-    : (kind === 'ep' ? { lines: f99Lines() }
-      : { shots: state.shots.length, steps: STEPS.length, mode: state.mode || 'physical', done_at: new Date().toISOString() });
+  if (r.busy) return Promise.resolve(false);
+  var payload;
+  if (kind === 'ra') {
+    var rr = riskEnsure();
+    var ans = RISK_ITEMS.map(function (it, i) { return riskAnswer(i); });
+    var txt = RISK_ITEMS.map(function (it, i) { return rr.t[i] || ''; });
+    payload = { risks: riskFormRows(), note: (state.globalNote || '').trim(), ans: ans, txt: txt };
+  } else if (kind === 'ep') {
+    var f = riskEnsure().f99, ff = {};
+    ['hospital', 'rescue', 'evac', 'firstaid', 'fire', 'assembly', 'dist', 'eta', 'map', 'phone'].forEach(function (k) { ff[k] = f[k] == null ? '' : f[k]; });
+    payload = { lines: f99Lines(), f99: ff };
+  } else {
+    payload = { shots: state.shots.length, steps: STEPS.length, mode: state.mode || 'physical', done_at: new Date().toISOString() };
+  }
   r.busy = true; render(); toast('بنبعت للمراجعة...');
-  revFetch('?submit=1', { method: 'POST', body: {
+  return revFetch('?submit=1', { method: 'POST', body: {
     kind: kind, pkg: apprPkgId(), site: (state.meta.siteName || ''), section: (state.meta.section || ''),
     officer: (state.meta.officer || ''), data: payload, mode: state.mode || 'physical'
   } }).then(function (j) {
     r.busy = false;
     toast(j && j.ok ? 'اتبعت للمراجعة' : ('مش اتبعت: ' + ((j && j.error) || 'خطأ')));
     revLoadSite();
-  }).catch(function () { r.busy = false; toast('مفيش اتصال'); render(); });
+    return !!(j && j.ok);
+  }).catch(function () { r.busy = false; toast('مفيش اتصال'); render(); return false; });
+}
+
+/* فريق الميدان: يطلب اعتماد مسؤول السلامة (تقييم المخاطر + خطة الطوارئ) وبعدها بيقف */
+function revAskApproval() {
+  revSubmit('ra').then(function () { return revSubmit('ep'); }).then(function (ok) {
+    toast(ok ? 'اتبعت لمسؤول السلامة — مستني الاعتماد' : 'مش اتبعت — جرّب تاني');
+    revLoadSite();
+  });
+}
+
+/* مسؤول السلامة بيكمل على نفس البيانات المعتمدة: بنرجّع تقييم المخاطر وخطة الطوارئ من البند المعتمد */
+function revRestore(item) {
+  var pkg = (item && item.pkg) || apprPkgId();
+  return revFetch('?site=1&pkg=' + encodeURIComponent(pkg)).then(function (j) {
+    var r = riskEnsure();
+    try {
+      var ra = j && j.ok && j.ra && j.ra.data;
+      if (ra && ra.ans && ra.ans.length) {
+        for (var i = 0; i < RISK_ITEMS.length && i < ra.ans.length; i++) {
+          if (ra.ans[i]) r.a[i + 1] = ra.ans[i];
+          if (ra.txt && ra.txt[i]) r.t[i + 1] = ra.txt[i];
+        }
+      }
+      var ep = j && j.ok && j.ep && j.ep.data;
+      if (ep && ep.f99) {
+        Object.keys(ep.f99).forEach(function (k) { if (ep.f99[k] !== '' && ep.f99[k] != null) r.f99[k] = ep.f99[k]; });
+      }
+      r.legacy = true;
+    } catch (e) {}
+    try { persistKV(); } catch (e2) {}
+    return true;
+  }).catch(function () { try { riskEnsure().legacy = true; } catch (e) {} return false; });
 }
 function revDecide(id, st, comment) {
   var r = revState();
@@ -3183,10 +3235,12 @@ function viewWait() {
     if (s0 && s0.ra && s0.ra.comment && s0.ra.status === 'needs_changes') h += '<div class="issue bad"><b>مطلوب تعديل (تقييم المخاطر)</b>' + esc(s0.ra.comment) + '</div>';
     if (s0 && s0.ep && s0.ep.comment && s0.ep.status === 'needs_changes') h += '<div class="issue bad"><b>مطلوب تعديل (خطة الطوارئ)</b>' + esc(s0.ep.comment) + '</div>';
     var raOk = !!(s0 && s0.ra && s0.ra.status === 'approved'), epOk = !!(s0 && s0.ep && s0.ep.status === 'approved');
+    if (!(raOk && epOk)) h += '<div class="btn-row"><button type="button" class="btn" data-act="ask-approval">طلب اعتماد مسؤول السلامة</button></div>';
     h += '<div class="btn-row"><button type="button" class="btn ghost" data-act="edit-risk">تعديل تقييم المخاطر</button></div>';
     h += '<div class="btn-row"><button type="button" class="btn ghost" data-act="edit-f99">تعديل خطة الطوارئ</button></div>';
-    if (!raOk) h += '<div class="btn-row"><button type="button" class="btn" data-rev="ra">إرسال تقييم المخاطر للمراجعة</button></div>';
-    if (!epOk) h += '<div class="btn-row"><button type="button" class="btn" data-rev="ep">إرسال خطة الطوارئ للمراجعة</button></div>';
+    h += '<div class="btn-row"><button type="button" class="btn ghost" data-act="edit-veh">تعديل فحص العربية</button></div>';
+    h += '<div class="btn-row"><button type="button" class="btn ghost" data-act="edit-drv">تعديل تقييم السواق</button></div>';
+    h += '<div class="btn-row"><button type="button" class="btn ghost" data-act="edit-tbt">تعديل نموذج المحاضرة</button></div>';
     if (raOk && epOk) h += '<div class="issue ok"><b>معتمد</b>مسؤول السلامة بيستكمل التشيك ليست وباقي صور الموقع من عنده.</div>';
     else h += '<div class="issue warn"><b>واقف مستني اعتماد مسؤول السلامة</b>مش هتقدر تكمل للتشيك ليست ولا للصور — دي شغل مسؤول السلامة بعد الاعتماد.</div>';
     return h;
@@ -3331,9 +3385,13 @@ document.addEventListener('click', function (ev) {
     state.meta.officer = (localStorage.getItem('hoimea.name') || state.meta.officer);
     state.meta.date = todayISO();
     state.mode = 'physical';
-    r.cur = null;
-    state.screen = 'steps';
-    render(); return;
+    toast('بنجهّز بيانات الاعتماد...');
+    revRestore(cur).then(function () {
+      r.cur = null;
+      state.screen = 'steps';
+      render();
+    });
+    return;
   }
   if (t.getAttribute('data-rev-ok')) { ev.preventDefault(); revDecide(Number(t.getAttribute('data-rev-ok')), 'approved', ''); return; }
   if (t.getAttribute('data-rev-no')) {
