@@ -2941,7 +2941,7 @@ function viewHome() {
     '<span class="tile-s">فيديوهات التوعية</span></button>';
   var _rv = '';
   try { _rv = localStorage.getItem('hoimea.role') || ''; } catch (e) {}
-  if (_rv === 'owner' || _rv === 'admin' || _rv === 'safety' || _rv === 'lead') {
+  if (_rv === 'owner' || _rv === 'admin' || _rv === 'safety' || _rv === 'field') {
     h += '<button type="button" class="tile" data-nav="review">' +
       '<span class="tile-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 12l2 2 4-4"/><rect x="4" y="4" width="16" height="16" rx="2"/></svg></span>' +
       '<span class="tile-t">المراجعات</span>' +

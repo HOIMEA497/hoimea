@@ -2,11 +2,11 @@
    بيتحمّل قبل app.js: بيقفل الشاشة بشاشة دخول، وبعد ما الحساب يتأكد بيحمّل باقي التطبيق. */
 (function () {
   var FN = 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task';
-  var V = '101';
+  var V = '102';
   try { window.HOI_V = V; } catch (e) {}   /* نسخة الملفات: بتتحط على لينكات السكربتات اللي بتتحمّل بعدين */
   var K = { t: 'hoimea.token', r: 'hoimea.role', n: 'hoimea.name', u: 'hoimea.username' };
   var S = { token: '', role: '', name: '', username: '' };
-  var ROLE_AR = { owner: 'مالك التطبيق', admin: 'أدمن', safety: 'مسؤول سلامة', lead: 'مهندس / تيم ليدر' };
+  var ROLE_AR = { owner: 'مالك التطبيق', admin: 'أدمن', safety: 'مسؤول السلامة', field: 'فريق الميدان' };
   var FIELD_OK = { home: 1, matrix: 1, ppe: 1, 'report-flow': 1, sites: 1, steps: 1, report: 1, export: 1, archive: 1, awareness: 1 };
 
   function ls(k, v) {
@@ -98,8 +98,7 @@
     + '#hoi-sheet .pwf label{display:block;font-size:12.5px;font-weight:700;color:#12233a;margin:8px 0 4px}'
     + '#hoi-sheet .pwf input{width:100%;box-sizing:border-box;padding:11px;border:1px solid #cdd8e4;border-radius:10px;font:inherit;font-size:15px}'
     + '#hoi-sheet .pwf .msg{font-size:12.5px;font-weight:700;margin-top:8px;min-height:16px}'
-    + '#hoi-sheet .pwf .msg.bad{color:#a3271d}#hoi-sheet .pwf .msg.good{color:#177245}'
-    + 'body.role-field [data-nav="track"]{display:none!important}';
+    + '#hoi-sheet .pwf .msg.bad{color:#a3271d}#hoi-sheet .pwf .msg.good{color:#177245}';
   function style() { var s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); }
 
   function expired() {
