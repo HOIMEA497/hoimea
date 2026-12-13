@@ -1542,7 +1542,7 @@ function bindEvents() {
         var _rf = '';
         try { _rf = localStorage.getItem('hoimea.role') || ''; } catch (e2) {}
         if (_rf === 'owner' || _rf === 'admin' || _rf === 'safety') {
-          var _rs = revState(); _rs.items = null; _rs.cur = null; state.screen = 'review';
+          var _rs = revState(); _rs.items = null; _rs.site = null; _rs.cur = null; state.screen = 'review';
         } else {
           state.screen = state.shots.length ? 'steps' : 'mode';
         }
@@ -3157,9 +3157,7 @@ function revLoadSite() {
     r.busy = false; r.site = (j && j.ok) ? j : null; render();
   }).catch(function () { r.busy = false; render(); });
 }
-function revSubmit(kind) {
-  var r = revState();
-  if (r.busy) return Promise.resolve(false);
+function revPayload(kind) {
   var payload;
   if (kind === 'ra') {
     var rr = riskEnsure();
@@ -3173,6 +3171,13 @@ function revSubmit(kind) {
   } else {
     payload = { shots: state.shots.length, steps: STEPS.length, mode: state.mode || 'physical', done_at: new Date().toISOString() };
   }
+  return payload;
+}
+
+function revSubmit(kind) {
+  var r = revState();
+  if (r.busy) return Promise.resolve(false);
+  var payload = revPayload(kind);
   r.busy = true; render(); toast('بنبعت للمراجعة...');
   return revFetch('?submit=1', { method: 'POST', body: {
     kind: kind, pkg: apprPkgId(), site: (state.meta.siteName || ''), section: (state.meta.section || ''),
@@ -3187,10 +3192,20 @@ function revSubmit(kind) {
 
 /* فريق الميدان: يطلب اعتماد مسؤول السلامة (تقييم المخاطر + خطة الطوارئ) وبعدها بيقف */
 function revAskApproval() {
-  revSubmit('ra').then(function () { return revSubmit('ep'); }).then(function (ok) {
-    toast(ok ? 'اتبعت لمسؤول السلامة — مستني الاعتماد' : 'مش اتبعت — جرّب تاني');
+  var r = revState();
+  if (r.busy) return;
+  var send = function (kind) {
+    return revFetch('?submit=1', { method: 'POST', body: {
+      kind: kind, pkg: apprPkgId(), site: (state.meta.siteName || ''), section: (state.meta.section || ''),
+      officer: (state.meta.officer || ''), data: revPayload(kind), mode: state.mode || 'physical'
+    } });
+  };
+  r.busy = true; render(); toast('بنبعت للمراجعة...');
+  send('ra').then(function () { return send('ep'); }).then(function (j) {
+    r.busy = false;
+    toast(j && j.ok ? 'اتبعت لمسؤول السلامة — مستني الاعتماد' : 'مش اتبعت — جرّب تاني');
     revLoadSite();
-  });
+  }).catch(function () { r.busy = false; toast('مفيش اتصال'); render(); });
 }
 
 /* مسؤول السلامة بيكمل على نفس البيانات المعتمدة: بنرجّع تقييم المخاطر وخطة الطوارئ من البند المعتمد */
