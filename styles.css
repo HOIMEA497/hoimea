@@ -232,6 +232,8 @@ p{margin:6px 0}
 .tile-ico{grid-row:1 / span 2;font-size:26px;text-align:center;display:flex;align-items:center;justify-content:center}
 .tile-t{font-size:19px;font-weight:800}
 .tile-s{font-size:13px;color:var(--muted)}
+.tile.noico{grid-template-columns:1fr}
+.tile.noico .tile-t,.tile.noico .tile-s{grid-column:1}
 
 /* ---- HOI Matrix ---- */
 .mx-filters{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}

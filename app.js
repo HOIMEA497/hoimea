@@ -1002,7 +1002,7 @@ function renderTop() {
       tbk.innerHTML = '<span class="ar">→ </span>' + (isForm ? 'الرجوع' : 'الرئيسية');
     }
   }
-  if (['home','matrix','ppe','start','risk','f99','f99s'].indexOf(state.screen) >= 0) { $topstat.textContent = ''; return; }
+  if (['home','matrix','ppe','start','risk','f99','f99s','mode','review'].indexOf(state.screen) >= 0) { $topstat.textContent = ''; return; }
   $topstat.innerHTML = '<span class="mono">' + n + '</span> صورة · <span class="mono">' + d + '/' + listSteps().length + '</span> خطوة';
 }
 
@@ -3218,13 +3218,13 @@ function viewReview() {
   if (done.length) {
     h += '<h2 style="margin:18px 0 8px">معتمد — استكمل الصور</h2>';
     done.forEach(function (it) {
-      h += '<button type="button" class="tile" style="width:100%;text-align:right" data-rev-open="' + it.id + '">' +
+      h += '<button type="button" class="tile noico" style="width:100%;text-align:right" data-rev-open="' + it.id + '">' +
         '<span class="tile-t">' + esc(it.site || 'موقع') + ' · ' + REV_KIND_AR[it.kind] || it.kind + '</span>' +
         '<span class="tile-s">معتمد · ' + esc(it.by) + '</span></button>';
     });
   }
   items.forEach(function (it) {
-    h += '<button type="button" class="tile" style="width:100%;text-align:right" data-rev-open="' + it.id + '">' +
+    h += '<button type="button" class="tile noico" style="width:100%;text-align:right" data-rev-open="' + it.id + '">' +
       '<span class="tile-t">' + esc(it.site || 'موقع') + ' · ' + REV_KIND_AR[it.kind] || it.kind + '</span>' +
       '<span class="tile-s">' + esc(it.by) + ' · ' + esc(it.created_at) + ' · ' + (REV_ST_AR[it.status] || it.status) + '</span></button>';
   });
