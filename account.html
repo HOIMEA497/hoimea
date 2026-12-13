@@ -148,7 +148,7 @@
       return r.json().catch(function () { return { ok: false }; }).then(function (j) { j._st = r.status; return j; });
     });
   }
-  var isOwner = false, ROLES = ['safety', 'field'];
+  var isOwner = false, ROLES = ['safety', 'lead'];
   function out() {
     try { localStorage.removeItem('hoimea.token'); localStorage.removeItem('hoimea.role'); localStorage.removeItem('hoimea.name'); localStorage.removeItem('hoimea.username'); } catch (e) {}
     location.replace('index.html');
@@ -302,7 +302,7 @@
     if (j.role !== 'owner' && j.role !== 'admin') { $('deny').classList.remove('hide'); return; }
     $('wrap').classList.remove('hide');
     if (j.role !== 'field') $('bAlerts').classList.remove('hide');
-    if (isOwner) ROLES = ['admin', 'safety', 'field'];
+    if (isOwner) ROLES = ['admin', 'safety', 'lead'];
     roleOptions();
     loadUsers();
   }).catch(function () { $('deny').classList.remove('hide'); $('deny').querySelector('.note').textContent = 'مفيش اتصال بالسيرفر. جرّب تحديث الصفحة.'; });

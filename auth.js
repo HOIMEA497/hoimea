@@ -2,11 +2,11 @@
    بيتحمّل قبل app.js: بيقفل الشاشة بشاشة دخول، وبعد ما الحساب يتأكد بيحمّل باقي التطبيق. */
 (function () {
   var FN = 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task';
-  var V = '100';
+  var V = '101';
   try { window.HOI_V = V; } catch (e) {}   /* نسخة الملفات: بتتحط على لينكات السكربتات اللي بتتحمّل بعدين */
   var K = { t: 'hoimea.token', r: 'hoimea.role', n: 'hoimea.name', u: 'hoimea.username' };
   var S = { token: '', role: '', name: '', username: '' };
-  var ROLE_AR = { owner: 'مالك التطبيق', admin: 'أدمن', safety: 'مسؤول سلامة', field: 'ميداني' };
+  var ROLE_AR = { owner: 'مالك التطبيق', admin: 'أدمن', safety: 'مسؤول سلامة', lead: 'مهندس / تيم ليدر' };
   var FIELD_OK = { home: 1, matrix: 1, ppe: 1, 'report-flow': 1, sites: 1, steps: 1, report: 1, export: 1, archive: 1, awareness: 1 };
 
   function ls(k, v) {
@@ -237,18 +237,6 @@
       loadScript(q[i][0], function () { step(i + 1); });
     })(0);
   }
-
-  /* الميداني: مفيش تنقّل لصفحات مش من الأربعة */
-  document.addEventListener('click', function (e) {
-    if (S.role !== 'field') return;
-    var t = e.target && e.target.closest ? e.target.closest('[data-nav]') : null;
-    if (!t) return;
-    var n = t.getAttribute('data-nav');
-    if (!FIELD_OK[n]) {
-      e.preventDefault(); e.stopPropagation();
-      if (window.toast) { try { window.toast('الصفحة دي مش متاحة لحسابك'); } catch (x) {} }
-    }
-  }, true);
 
   /* ---------- الإقلاع ---------- */
   function me() {
