@@ -930,6 +930,7 @@ function render() {
   if (state.screen === 'home') html = viewHome();
   else if (state.screen === 'matrix') html = viewMatrix();
   else if (state.screen === 'ppe') html = viewPPE();
+  else if (state.screen === 'mode') html = viewMode();
   else if (state.screen === 'start') html = viewStart();
   else if (state.screen === 'risk') html = viewRisk();
   else if (state.screen === 'f99') html = viewF99();
@@ -1128,6 +1129,18 @@ function mxSafetyList() {
 }
 function teamList() {
   return (state.meta.team || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+}
+function viewMode() {
+  var mode = state.mode || 'physical';
+  var h = '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:10px">→ الرئيسية</button>';
+  h += '<h1>HOI Report</h1><p class="sub">اختار طريقة التقرير الأول</p>';
+  h += '<button type="button" class="tile' + (mode === 'physical' ? ' primary' : '') + '" style="width:100%;text-align:right" data-mode="physical">' +
+    '<span class="tile-t">فيزيكال</span>' +
+    '<span class="tile-s">مسؤول السلامة يعتمد تقييم المخاطر وخطة الطوارئ، وبعدها تستكمل باقي صور الموقع</span></button>';
+  h += '<button type="button" class="tile' + (mode === 'remote' ? ' primary' : '') + '" style="width:100%;text-align:right" data-mode="remote">' +
+    '<span class="tile-t">ريموت</span>' +
+    '<span class="tile-s">الإدارة (admin + owner) هي اللي تعتمد، والتقرير بيتبعت على تقريرين</span></button>';
+  return h;
 }
 function viewStart() {
   var m = state.meta;
@@ -1492,14 +1505,30 @@ function viewExport() {
 /* ---------------- actions ---------------- */
 function bindEvents() {
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-act],[data-nav]');
+    var t = e.target.closest('[data-act],[data-nav],[data-mode]');
     if (!t) return;
     var nav = t.getAttribute('data-nav');
     if (nav) {
-      if (nav === 'report-flow') { state.screen = state.shots.length ? 'steps' : 'start'; render(); return; }
+      if (nav === 'report-flow') {
+        var _rf = '';
+        try { _rf = localStorage.getItem('hoimea.role') || ''; } catch (e2) {}
+        if (_rf === 'owner' || _rf === 'admin' || _rf === 'safety') {
+          var _rs = revState(); _rs.items = null; _rs.cur = null; state.screen = 'review';
+        } else {
+          state.screen = state.shots.length ? 'steps' : 'mode';
+        }
+        render(); return;
+      }
       if (nav === 'home') { state.screen = 'home'; render(); return; }
       if (nav === 'site-data') { backToSite(); return; }
       go(nav); return;
+    }
+    if (t.getAttribute('data-mode')) {
+      e.preventDefault();
+      state.mode = t.getAttribute('data-mode') === 'remote' ? 'remote' : 'physical';
+      try { idbPut('kv', { id: 'mode', v: state.mode }); } catch (e3) {}
+      state.screen = 'start';
+      render(); return;
     }
     var act = t.getAttribute('data-act');
     var stepId = t.getAttribute('data-step');
@@ -2939,14 +2968,6 @@ function viewHome() {
     '<span class="tile-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.2l5 2.8-5 2.8z"/></svg></span>' +
     '<span class="tile-t">HOI Awareness</span>' +
     '<span class="tile-s">فيديوهات التوعية</span></button>';
-  var _rv = '';
-  try { _rv = localStorage.getItem('hoimea.role') || ''; } catch (e) {}
-  if (_rv === 'owner' || _rv === 'admin' || _rv === 'safety' || _rv === 'field') {
-    h += '<button type="button" class="tile" data-nav="review">' +
-      '<span class="tile-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 12l2 2 4-4"/><rect x="4" y="4" width="16" height="16" rx="2"/></svg></span>' +
-      '<span class="tile-t">المراجعات</span>' +
-      '<span class="tile-s">تقييم المخاطر وخطة الطوارئ</span></button>';
-  }
   h += '</div>';
   return h;
 }
@@ -3136,11 +3157,12 @@ function revBadge(x) {
 }
 function viewReview() {
   var r = revState();
-  if (r.busy && !r.items) return '<h1>المراجعات</h1><p class="sub">بنجيب البيانات...</p>';
+  var _back = '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:10px">→ الرئيسية</button>';
+  if (r.busy && !r.items) return _back + '<h1>HOI Report</h1><p class="sub">بنجيب البيانات...</p>';
   if (r.cur) return viewRevItem(r.cur);
   var role = revRole();
   var reviewer = (role === 'owner' || role === 'admin' || role === 'safety');
-  var h = '<h1>المراجعات</h1>';
+  var h = _back + '<h1>HOI Report</h1>';
   if (r.err) h += '<div class="issue bad">' + esc(r.err) + '</div>';
   if (!reviewer) {
     /* المهندس/التيم ليدر: وضع التقرير + حالة موقعي + الإرسال للمراجعة */
