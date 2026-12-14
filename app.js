@@ -1578,6 +1578,20 @@ function bindEvents() {
     var stepId = t.getAttribute('data-step');
     if (riskClick(act, t)) return;
     if (act === 'open-report') { state.screen = 'report'; render(); }
+    else if (act === 'new-package') {
+      if (!newPkg._armed) {
+        newPkg._armed = true;
+        toast('دوس تاني عشان تبدأ باكدج جديد — الشغل الحالي هيتحفظ في الأرشيف');
+        setTimeout(function () { newPkg._armed = false; }, 5000);
+        return;
+      }
+      newPkg._armed = false;
+      finishPackage('switched').then(function () {
+        state.mode = state.mode || 'physical';
+        toast('باكدج جديد — ابدأ من الأول');
+        render();
+      });
+    }
     else if (act === 'storage-retry') {
       openDB().then(function (ok2) {
         state.storageBlocked = !ok2;
@@ -3333,7 +3347,10 @@ function viewWait() {
     h += '<div class="btn-row"><button type="button" class="btn ghost" data-act="edit-veh">تعديل فحص العربية</button></div>';
     h += '<div class="btn-row"><button type="button" class="btn ghost" data-act="edit-drv">تعديل تقييم السواق</button></div>';
     h += '<div class="btn-row"><button type="button" class="btn ghost" data-act="edit-tbt">تعديل نموذج المحاضرة</button></div>';
-    if (raOk && epOk) h += '<div class="issue ok"><b>معتمد</b>مسؤول السلامة بيستكمل التشيك ليست وباقي صور الموقع من عنده.</div>';
+    if (raOk && epOk) {
+      h += '<div class="issue ok"><b>معتمد</b>مسؤول السلامة بيستكمل التشيك ليست وباقي صور الموقع من عنده.</div>';
+      h += '<div class="btn-row"><button type="button" class="btn secondary" data-act="new-package">ابدأ باكدج جديد</button></div>';
+    }
     else h += '<div class="issue warn"><b>واقف مستني اعتماد مسؤول السلامة</b>مش هتقدر تكمل للتشيك ليست ولا للصور — دي شغل مسؤول السلامة بعد الاعتماد.</div>';
     return h;
   }
@@ -3345,6 +3362,7 @@ function viewWait() {
   if (pk && pk.status === 'approved') {
     h += '<div class="issue ok"><b>التقرير 1 معتمد</b>تقدر تكمل التقرير 2 بعد الشغل.</div>';
     if (!r2 || r2.status === 'needs_changes') h += '<div class="btn-row"><button type="button" class="btn" data-act="open-report">افتح التقرير 2</button></div>';
+    h += '<div class="btn-row"><button type="button" class="btn secondary" data-act="new-package">ابدأ باكدج جديد</button></div>';
   } else {
     h += '<div class="issue warn"><b>واقف مستني اعتماد الإدارة</b>مفيش حاجة هتفتح لحد ما الأدمن يعتمد التقرير 1.</div>';
   }
