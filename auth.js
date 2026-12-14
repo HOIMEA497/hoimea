@@ -2,7 +2,7 @@
    بيتحمّل قبل app.js: بيقفل الشاشة بشاشة دخول، وبعد ما الحساب يتأكد بيحمّل باقي التطبيق. */
 (function () {
   var FN = 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task';
-  var V = '110';
+  var V = '114';
   try { window.HOI_V = V; } catch (e) {}   /* نسخة الملفات: بتتحط على لينكات السكربتات اللي بتتحمّل بعدين */
   var K = { t: 'hoimea.token', r: 'hoimea.role', n: 'hoimea.name', u: 'hoimea.username' };
   var S = { token: '', role: '', name: '', username: '' };
@@ -136,6 +136,7 @@
           if (!j || !j.ok) { go.disabled = false; er.textContent = (j && j.error === 'bad login') ? 'اسم المستخدم أو كلمة السر غلط، أو الحساب موقوف.' : 'مش عارفين ندخّلك. جرّب تاني.'; return; }
           save(j);
           if (d.parentNode) d.parentNode.removeChild(d);
+          try { document.dispatchEvent(new CustomEvent('hoi:login')); } catch (e) {}
           startApp();
         })
         .catch(function () { go.disabled = false; er.textContent = 'مفيش اتصال بالنت. جرّب تاني.'; });

@@ -444,7 +444,7 @@ function viewTbt() {
   h += '<h2 style="margin:18px 0 4px">صور التيم أثناء المحاضرة (2 صور إجباري)</h2>' +
     '<p class="sub">صورتين للتيم مجتمعين وهم بياخدوا المحاضرة — بتنزل جوه PDF الـTBT.</p>' + shotThumbs(TBT_PIC_STEP);
   h += '<div class="btn-row"><button type="button" class="btn" data-act="tbt-cap">📷 صوّر التيم</button></div>';
-  h += '<div class="btn-row" style="margin-top:14px"><button type="button" class="btn" data-act="tbt-done">كمّل لتقييم السائق ←</button></div><div style="height:60px"></div>';
+  h += '<div class="btn-row" style="margin-top:14px"><button type="button" class="btn" data-act="tbt-done">كمّل للخطوات ←</button></div><div style="height:60px"></div>';
   return h;
 }
 function viewDrv() {
@@ -458,7 +458,7 @@ function viewDrv() {
   h += '<div class="card" style="margin-top:12px"><div class="field"><label>اسم الموظف</label><input data-drvf="emp" value="' + esc(d.emp) + '"></div>' +
     '<div class="field"><label>الرقم الوظيفي</label><input data-drvf="empid" value="' + esc(d.empid) + '"></div>' +
     '<div class="field"><label>رقم الهاتف</label><input data-drvf="mobile" value="' + esc(d.mobile) + '" inputmode="tel"></div></div>';
-  h += '<div class="btn-row" style="margin-top:14px"><button type="button" class="btn" data-act="drv-done">كمّل لفحص السيارة ←</button></div><div style="height:60px"></div>';
+  h += '<div class="btn-row" style="margin-top:14px"><button type="button" class="btn" data-act="drv-done">كمّل لنموذج المحاضرة ←</button></div><div style="height:60px"></div>';
   return h;
 }
 function viewVeh() {
@@ -473,7 +473,7 @@ function viewVeh() {
     '<div class="field"><label>رقم السيارة</label><input data-vehf="carno" value="' + esc(v.carno) + '"></div></div>';
   VEH_ITEMS.forEach(function (q, i) { h += ynRow('veh', i, q[1], q[0], v.a[i], v.notes[i]); });
   h += '<div class="card" style="margin-top:12px"><div class="field"><label>تعليق مدير الحركة</label><textarea data-vehf="mgr" placeholder="تعليق مدير الحركة">' + esc(v.mgr) + '</textarea></div></div>';
-  h += '<div class="btn-row" style="margin-top:14px"><button type="button" class="btn" data-act="veh-done">كمّل للخطوات ←</button></div><div style="height:60px"></div>';
+  h += '<div class="btn-row" style="margin-top:14px"><button type="button" class="btn" data-act="veh-done">كمّل لتقييم السائق ←</button></div><div style="height:60px"></div>';
   return h;
 }
 function tbtTextLines() {
@@ -931,6 +931,12 @@ function render() {
   /* فريق الميدان في الفيزيكال: خمسة نماذج بالترتيب (تقييم مخاطر، خطة طوارئ، فحص العربية، تقييم السواق، نموذج المحاضرة)
      وبعدها يقف مستني اعتماد مسؤول السلامة. التشيك ليست والصور شغل مسؤول السلامة بس. */
   var _wr = revRole(), _wm = state.mode || 'physical';
+  if (render._role !== _wr) {
+    if (render._role !== undefined) { state.rev = null; state.screen = 'home'; }
+    render._role = _wr;
+  }
+  /* التخزين مقفول: منسيبش المستخدم يملأ باكدج مش هيتحفظ */
+  if (state.storageBlocked) state.screen = 'home';
   var _fieldPhys = (_wr === 'field' && _wm === 'physical');
   if (_fieldPhys) {
     var _next5 = !riskComplete() ? 'risk' : (!f99Complete() ? 'f99' : (!vehComplete() ? 'veh' : (!drvComplete() ? 'drv' : (!tbtComplete() ? 'tbt' : 'wait'))));
@@ -955,7 +961,8 @@ function render() {
   }
   if (state.screen === 'start' && !_mxStartTried && mxNeedsSync()) { _mxStartTried = true; setTimeout(quietRefresh, 0); }
   var html = '';
-  if (state.screen === 'home') html = viewHome();
+  if (state.storageBlocked) html = viewStorageBlocked();
+  else if (state.screen === 'home') html = viewHome();
   else if (state.screen === 'matrix') html = viewMatrix();
   else if (state.screen === 'ppe') html = viewPPE();
   else if (state.screen === 'mode') html = viewMode();
@@ -1159,6 +1166,13 @@ function mxSafetyList() {
 function teamList() {
   return (state.meta.team || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
 }
+function viewStorageBlocked() {
+  return '<h1>التخزين مش شغال</h1>' +
+    '<div class="issue bad"><b>مش هنقدر نحفظ الشغل</b>التخزين على الجهاز مقفول، فأي صور أو بيانات هتضيع أول ما تقفل التطبيق.</div>' +
+    '<div class="card"><p class="sub">اقفل أي نافذة تانية للتطبيق مفتوحة، وبعدها دوس «جرّب تاني». لو لسه واقف، اقفل التطبيق نفسه وافتحه من جديد.</p></div>' +
+    '<div class="btn-row"><button type="button" class="btn" data-act="storage-retry">جرّب تاني</button></div>';
+}
+
 function viewMode() {
   var mode = state.mode || 'physical';
   var base = 'display:block;width:100%;box-sizing:border-box;text-align:center;border-radius:16px;padding:22px 18px;font-family:inherit;font-size:22px;font-weight:800;cursor:pointer;margin-top:12px;';
@@ -1539,6 +1553,7 @@ function bindEvents() {
     var nav = t.getAttribute('data-nav');
     if (nav) {
       if (nav === 'report-flow') {
+        if (state.storageBlocked) { toast('التخزين مش شغال — مش هنقدر نحفظ الشغل'); return; }
         var _rf = '';
         try { _rf = localStorage.getItem('hoimea.role') || ''; } catch (e2) {}
         if (_rf === 'owner' || _rf === 'admin' || _rf === 'safety') {
@@ -1563,6 +1578,14 @@ function bindEvents() {
     var stepId = t.getAttribute('data-step');
     if (riskClick(act, t)) return;
     if (act === 'open-report') { state.screen = 'report'; render(); }
+    else if (act === 'storage-retry') {
+      openDB().then(function (ok2) {
+        state.storageBlocked = !ok2;
+        if (ok2) state.storage = 'indexeddb';
+        toast(ok2 ? 'التخزين شغال تاني' : 'لسه مقفول — اقفل التطبيق وافتحه');
+        render();
+      });
+    }
     else if (act === 'ask-approval') { revAskApproval(); }
     else if (act === 'edit-risk') { state.screen = 'risk'; render(); }
     else if (act === 'edit-f99') { state.screen = 'f99'; render(); }
@@ -1644,7 +1667,11 @@ function bindEvents() {
       var _tm = tbtMissing();
       if (_tm.length) { toast('ناقص: ' + _tm[0] + (_tm.length > 1 ? ' (و' + (_tm.length - 1) + ' كمان)' : '')); }
       else if (!tbtPicsOk()) { toast('لازم صورتين للتيم أثناء المحاضرة'); }
-      else { state.screen = 'drv'; render(); }
+      else {
+        var _fp = (revRole() === 'field' && (state.mode || 'physical') === 'physical');
+        state.screen = _fp ? 'wait' : 'steps';
+        render();
+      }
     }
     else if (act === 'drv-set' || act === 'veh-set') {
       var _k = act === 'drv-set' ? 'drv' : 'veh';
@@ -1658,12 +1685,12 @@ function bindEvents() {
     else if (act === 'drv-done') {
       var _dm2 = drvMissing();
       if (_dm2.length) { toast('ناقص: ' + _dm2[0] + (_dm2.length > 1 ? ' (و' + (_dm2.length - 1) + ' كمان)' : '')); }
-      else { state.screen = 'veh'; render(); }
+      else { state.screen = 'tbt'; render(); }
     }
     else if (act === 'veh-done') {
       var _vm2 = vehMissing();
       if (_vm2.length) { toast('ناقص: ' + _vm2[0] + (_vm2.length > 1 ? ' (و' + (_vm2.length - 1) + ' كمان)' : '')); }
-      else { state.screen = 'steps'; render(); }
+      else { state.screen = 'drv'; render(); }
     }
     else if (act === 'no-officer') {
       state.meta.officer = NO_OFFICER;
@@ -2854,9 +2881,17 @@ async function boot() {
   /* الرئيسية تترسم على طول قبل أي قراءة من التخزين، عشان الفتح يبقى فوري
      والصور والبيانات تتقرا في الخلفية وبعدها الشاشة تتحدّث */
   bindEvents();
+  /* دخول جديد (حتى لو التطبيق كان فاتح): نبدأ من رئيسية الدور الجديد مش من شاشة الدور القديم */
+  document.addEventListener('hoi:login', function () {
+    state.rev = null;
+    state.screen = 'home';
+    render._role = undefined;
+    render();
+  });
   state.screen = 'home';
   render();
   var ok = await openDB();
+  state.storageBlocked = !ok;
   if (ok) {
     state.storage = 'indexeddb';
     await loadCachedData();
@@ -3157,13 +3192,29 @@ function revLoadSite() {
     r.busy = false; r.site = (j && j.ok) ? j : null; render();
   }).catch(function () { r.busy = false; render(); });
 }
+/* صورة كاملة لبيانات الموقع اللي الفريق دخّلها، بتروح مع الطلب عشان مسؤول السلامة يكمّل على نفس الداتا */
+function siteSnapshot() {
+  var v = vehEnsure(), d = drvEnsure(), t = tbtEnsure();
+  return {
+    meta: {
+      siteName: state.meta.siteName || '', type: state.meta.type || '', gov: state.meta.gov || '',
+      section: state.meta.section || '', activity: state.meta.activity || '', contractor: state.meta.contractor || '',
+      date: state.meta.date || '', engineer: state.meta.engineer || '', team: state.meta.team || '',
+      driver: state.meta.driver || '', plate: state.meta.plate || '', officer: state.meta.officer || ''
+    },
+    veh: { name: v.name || '', date: v.date || '', site: v.site || '', ctype: v.ctype || '', carno: v.carno || '', mgr: v.mgr || '', a: v.a || {}, notes: v.notes || {} },
+    drv: { name: d.name || '', date: d.date || '', plate: d.plate || '', emp: d.emp || '', empid: d.empid || '', mobile: d.mobile || '', q: d.q || {}, c: d.c || {} },
+    tbt: { site: t.site || '', date: t.date || '', time: t.time || '', incharge: t.incharge || '', subj: t.subj || '', comments: t.comments || '', att: (t.att || []).map(function (a) { return { n: a.n || '', id: a.id || '', d: a.d || '' }; }) }
+  };
+}
+
 function revPayload(kind) {
   var payload;
   if (kind === 'ra') {
     var rr = riskEnsure();
     var ans = RISK_ITEMS.map(function (it, i) { return riskAnswer(i); });
     var txt = RISK_ITEMS.map(function (it, i) { return rr.t[i] || ''; });
-    payload = { risks: riskFormRows(), note: (state.globalNote || '').trim(), ans: ans, txt: txt };
+    payload = { risks: riskFormRows(), note: (state.globalNote || '').trim(), ans: ans, txt: txt, site: siteSnapshot() };
   } else if (kind === 'ep') {
     var f = riskEnsure().f99, ff = {};
     ['hospital', 'rescue', 'evac', 'firstaid', 'fire', 'assembly', 'dist', 'eta', 'map', 'phone'].forEach(function (k) { ff[k] = f[k] == null ? '' : f[k]; });
@@ -3225,6 +3276,16 @@ function revRestore(item) {
       if (ep && ep.f99) {
         Object.keys(ep.f99).forEach(function (k) { if (ep.f99[k] !== '' && ep.f99[k] != null) r.f99[k] = ep.f99[k]; });
       }
+      var snap = ra && ra.site;
+      if (snap) {
+        if (snap.meta) Object.keys(snap.meta).forEach(function (k) { if (snap.meta[k] !== '' && snap.meta[k] != null) state.meta[k] = snap.meta[k]; });
+        var vv = vehEnsure();
+        if (snap.veh) { ['name', 'date', 'site', 'ctype', 'carno', 'mgr'].forEach(function (k) { if (snap.veh[k] != null) vv[k] = snap.veh[k]; }); if (snap.veh.a) vv.a = snap.veh.a; if (snap.veh.notes) vv.notes = snap.veh.notes; }
+        var dd = drvEnsure();
+        if (snap.drv) { ['name', 'date', 'plate', 'emp', 'empid', 'mobile'].forEach(function (k) { if (snap.drv[k] != null) dd[k] = snap.drv[k]; }); if (snap.drv.q) dd.q = snap.drv.q; if (snap.drv.c) dd.c = snap.drv.c; }
+        var tt = tbtEnsure();
+        if (snap.tbt) { ['site', 'date', 'time', 'incharge', 'subj', 'comments'].forEach(function (k) { if (snap.tbt[k] != null) tt[k] = snap.tbt[k]; }); if (snap.tbt.att && snap.tbt.att.length) tt.att = snap.tbt.att; }
+      }
       r.legacy = true;
     } catch (e) {}
     try { persistKV(); } catch (e2) {}
@@ -3255,10 +3316,14 @@ function viewWait() {
   var back = '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:10px">→ الرئيسية</button>';
   var h = back + '<h1>HOI Report</h1>';
   if (r.busy && !s0) return h + '<p class="sub">بنجيب حالة المراجعة...</p>';
+  var locBadge = function (row, done) {
+    if (row) return revBadge(row);
+    return done ? '<span class="pill warn">مكتمل · مش مبعوت</span>' : '<span class="pill">لم يبدأ</span>';
+  };
   h += '<div class="card"><b>' + esc(state.meta.siteName || 'موقع') + '</b>';
   if (mode === 'physical') {
-    h += '<p class="sub">تقييم المخاطر: ' + revBadge(s0 && s0.ra) + '</p>' +
-      '<p class="sub">خطة الطوارئ: ' + revBadge(s0 && s0.ep) + '</p></div>';
+    h += '<p class="sub">تقييم المخاطر: ' + locBadge(s0 && s0.ra, riskComplete()) + '</p>' +
+      '<p class="sub">خطة الطوارئ: ' + locBadge(s0 && s0.ep, f99Complete()) + '</p></div>';
     if (s0 && s0.ra && s0.ra.comment && s0.ra.status === 'needs_changes') h += '<div class="issue bad"><b>مطلوب تعديل (تقييم المخاطر)</b>' + esc(s0.ra.comment) + '</div>';
     if (s0 && s0.ep && s0.ep.comment && s0.ep.status === 'needs_changes') h += '<div class="issue bad"><b>مطلوب تعديل (خطة الطوارئ)</b>' + esc(s0.ep.comment) + '</div>';
     var raOk = !!(s0 && s0.ra && s0.ra.status === 'approved'), epOk = !!(s0 && s0.ep && s0.ep.status === 'approved');
@@ -3273,8 +3338,8 @@ function viewWait() {
     return h;
   }
   var pk = s0 && s0.package, r2 = s0 && s0.report2;
-  h += '<p class="sub">التقرير 1 (الباكدج): ' + revBadge(pk) + '</p>' +
-    '<p class="sub">التقرير 2 (الشامل): ' + revBadge(r2) + '</p></div>';
+  h += '<p class="sub">التقرير 1 (الباكدج): ' + locBadge(pk, (state.shots || []).length > 0) + '</p>' +
+    '<p class="sub">التقرير 2 (الشامل): ' + locBadge(r2, false) + '</p></div>';
   if (pk && pk.comment && pk.status === 'needs_changes') h += '<div class="issue bad"><b>رجوع من الإدارة</b>' + esc(pk.comment) + '</div>';
   if (!pk || pk.status === 'needs_changes') h += '<div class="btn-row"><button type="button" class="btn" data-rev="package">إرسال التقرير 1 للإدارة</button></div>';
   if (pk && pk.status === 'approved') {
