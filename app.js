@@ -1165,6 +1165,23 @@ function mxSafetyList() {
   return out.filter(function (v, i, a) { return a.indexOf(v) === i; })
     .sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0; });
 }
+/* أسماء مسؤولي السلامة من حسابات التطبيق اللي دورها safety — الطلب لازم يوصل للي بيعتمد فعلًا.
+   لو الحسابات ماجاتش (نت قطع أو مفيش حسابات)، بنرجع لأسماء الماتريكس زي الأول. */
+function acctSafetyNames() { return (state.acctSafety && state.acctSafety.length) ? state.acctSafety : null; }
+var _acctSafeBusy = false;
+function loadAcctSafety() {
+  if (_acctSafeBusy || !CONFIG.dataUrl || !HOIAUTH() || navigator.onLine === false) return;
+  _acctSafeBusy = true;
+  fetch(REVIEW_URL + '?officers=1').then(function (r) { return r.json(); }).then(function (j) {
+    _acctSafeBusy = false;
+    if (j && j.ok && j.officers) {
+      var a = j.officers.filter(Boolean);
+      var old = (state.acctSafety || []).join('|');
+      state.acctSafety = a;
+      if (a.join('|') !== old) render();
+    }
+  }).catch(function () { _acctSafeBusy = false; });
+}
 function teamList() {
   return (state.meta.team || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
 }
@@ -1196,7 +1213,8 @@ function viewStart() {
   if (m.driver && drvs.length && drvs.indexOf(m.driver) < 0) drvs = [m.driver].concat(drvs);
   var plts = mxPlateList(m.contractor || '');
   if (m.plate && plts.length && plts.indexOf(m.plate) < 0) plts = [m.plate].concat(plts);
-  var safe = mxSafetyList();
+  var safe = acctSafetyNames() || mxSafetyList();
+  loadAcctSafety();
   if (m.officer && m.officer !== NO_OFFICER && safe.length && safe.indexOf(m.officer) < 0) safe = [m.officer].concat(safe);
   var picked = teamList();
   var teamChips = picked.length
@@ -2726,7 +2744,7 @@ async function doSendReport() {
     state.sentAt = Date.now();
     /* نفس الملف اللي اتبعت بنحفظ نسخة منه على السيرفر كمان، عشان يبقى قابل للتنزيل بعدين */
     if ((state.mode || 'physical') === 'physical' && revRole() === 'safety') {
-      try { await revFetch('?submit=1', { method: 'POST', body: { kind: 'package', pkg: apprPkgId(), site: (state.meta.siteName || ''), section: (state.meta.section || ''), officer: (state.meta.officer || ''), mode: 'physical', data: { shots: state.shots.length, steps: STEPS.length, completed_by: 'safety' } } }); } catch (e) {}
+      try { await revFetch('?submit=1', { method: 'POST', body: { kind: 'package', pkg: apprPkgId(), site: (state.meta.siteName || ''), section: (state.meta.section || ''), officer: (state.meta.officer || ''), mode: 'physical', data: { shots: state.shots.length, steps: STEPS.length, completed_by: 'safety', photos: pkgThumbs() } } }); } catch (e) {}
     }
     sendProg('بنحفظ نسخة من التقرير على السيرفر...', 92);
     await storeSentFile(blob, nm, siteField, state.meta.officer || '', state.meta.date || todayISO());
@@ -2911,6 +2929,11 @@ async function boot() {
   if (ok) {
     state.storage = 'indexeddb';
     await loadCachedData();
+    /* الوضع (فيزيكال/ريموت) بيفضل زي ما هو لو التطبيق اتقفل بالغلط واتفتح تاني */
+    try {
+      var md = await idbGet('kv', 'mode');
+      if (md && (md.v === 'remote' || md.v === 'physical')) state.mode = md.v;
+    } catch (e0) {}
     var ck = await idbGet('kv', 'code');
     var kv = await idbGet('kv', 'state');
     if (kv) {
@@ -3224,6 +3247,20 @@ function siteSnapshot() {
   };
 }
 
+/* نسخ مصغّرة من صور الباكدج بتروح مع الطلب، عشان الإدارة تشوف الصور قبل ما تعتمد.
+   بنبع أول 16 صورة بس (كل واحدة مصغّرة 320 بكسل) عشان الطلب يفضل صغير. */
+function pkgThumbs() {
+  var out = [];
+  (state.shots || []).forEach(function (s) {
+    if (out.length >= 16) return;
+    var t = s.thumb || '';
+    if (!t || t.indexOf('data:image/') !== 0) return;
+    var st = stepById(s.stepId);
+    out.push({ s: (st && st.title) || s.folder || '', n: s.name || '', t: t });
+  });
+  return out;
+}
+
 function revPayload(kind) {
   var payload;
   if (kind === 'ra') {
@@ -3520,28 +3557,56 @@ function revSiteSummary(snap) {
   h += '</div>';
   return h;
 }
+/* كروت القراءة: بنود تقييم المخاطر، خطة الطوارئ، وصور الباكدج — بتتستخدم في بند مسؤول السلامة
+   وفي بند الباكدج اللي الإدارة بتعتمده. */
+function revRisksCard(d) {
+  var h = '<div class="card"><b>البنود (' + d.risks.length + ')</b>';
+  d.risks.forEach(function (r0) {
+    var row = Array.isArray(r0) ? r0 : [r0.h || r0.n || '', r0.c || '', r0.s != null ? r0.s : '', r0.l != null ? r0.l : '', r0.score != null ? r0.score : ''];
+    h += '<p class="sub">' + row.map(function (c) { return esc(String(c == null ? '' : c)); }).join(' | ') + '</p>';
+  });
+  if (d.note) h += '<p class="sub">ملاحظة: ' + esc(d.note) + '</p>';
+  return h + '</div>';
+}
+function revPlanCard(d) {
+  var h = '<div class="card"><b>خطة الطوارئ</b>';
+  d.lines.forEach(function (l) {
+    h += '<p class="sub">' + esc(Array.isArray(l) ? (l[0] + ': ' + (l[1] || '-')) : String(l)) + '</p>';
+  });
+  return h + '</div>';
+}
+function revPhotosCard(d) {
+  d = d || {};
+  var ph = (d.photos || []).filter(function (x) { return x && x.t; });
+  var total = Number(d.shots || 0) || ph.length;
+  var h = '<div class="card"><b>صور الباكدج</b>';
+  h += '<p class="sub">عدد الصور: ' + total + (ph.length && ph.length < total ? ' · المعروض: ' + ph.length : '') + '</p>';
+  if (ph.length) {
+    h += '<div class="thumbs">';
+    ph.forEach(function (x) {
+      h += '<div class="thumb"><img src="' + x.t + '" alt="">' + (x.s ? '<div class="ts">' + esc(x.s) + '</div>' : '') + '</div>';
+    });
+    h += '</div>';
+  } else if (!total) {
+    h += '<p class="sub">مفيش صور متسجلة مع الباكدج.</p>';
+  } else {
+    h += '<p class="sub">الصور نفسها جوه ملف الباكدج اللي اتبعت.</p>';
+  }
+  return h + '</div>';
+}
 function viewRevItem(it) {
   var h = '<button type="button" class="btn ghost" data-rev-back="1" style="min-height:44px;margin-bottom:10px">→ كل المراجعات</button>';
   h += '<h1>' + REV_KIND_AR[it.kind] || it.kind + '</h1>';
   h += '<p class="sub">' + esc(it.site) + ' · ' + esc(it.section) + ' · ' + esc(it.by) + ' · ' + esc(it.created_at) + '</p>';
   h += '<p class="sub">الحالة: ' + revBadge(it) + '</p>';
   var d = it.data || {};
-  if (it.kind === 'ra' && d.risks && d.risks.length) {
-    h += '<div class="card"><b>البنود (' + d.risks.length + ')</b>';
-    d.risks.forEach(function (r0) {
-      var row = Array.isArray(r0) ? r0 : [r0.h || r0.n || '', r0.c || '', r0.s != null ? r0.s : '', r0.l != null ? r0.l : '', r0.score != null ? r0.score : ''];
-      h += '<p class="sub">' + row.map(function (c) { return esc(String(c == null ? '' : c)); }).join(' | ') + '</p>';
-    });
-    if (d.note) h += '<p class="sub">ملاحظة: ' + esc(d.note) + '</p>';
-    h += '</div>';
-  } else if (it.kind === 'ep' && d.lines && d.lines.length) {
-    h += '<div class="card"><b>الخطة</b>';
-    d.lines.forEach(function (l) {
-      h += '<p class="sub">' + esc(Array.isArray(l) ? (l[0] + ': ' + (l[1] || '-')) : String(l)) + '</p>';
-    });
-    h += '</div>';
-  }
-  var _snap = it._snap || (it.data && it.data.site) || null;
+  var ps = it._pkgSite || null;            /* الباكدج: تقييم المخاطر وخطة الطوارئ بتوع نفس الباكدج */
+  var ra = (it.kind === 'ra') ? it : ((ps && ps.ra) || null);
+  var ep = (it.kind === 'ep') ? it : ((ps && ps.ep) || null);
+  if (ra && ra.data && ra.data.risks && ra.data.risks.length) h += revRisksCard(ra.data);
+  if (ep && ep.data && ep.data.lines && ep.data.lines.length) h += revPlanCard(ep.data);
+  if (it.kind === 'package' || it.kind === 'report2') h += revPhotosCard((ps && ps.package && ps.package.data) || d);
+  var _snap = it._snap || (it.data && it.data.site) || (ra && ra.data && ra.data.site) || null;
   if (_snap) h += revSiteSummary(_snap);
   else if (it._snapLoad) h += '<div class="card"><p class="sub">بنجيب بيانات الموقع اللي جت مع الطلب...</p></div>';
   if ((state.mode || 'physical') === 'physical' && revRole() === 'safety' && it.status === 'approved') {
@@ -3572,9 +3637,10 @@ document.addEventListener('click', function (ev) {
     var cur0 = (r.items || []).filter(function (x) { return Number(x.id) === id; })[0] || null;
     r.cur = cur0;
     /* تقييم المخاطر بيجي معاه صورة الموقع كاملة؛ لو البند خطة طوارئ بنجيبها من نفس الباكدج */
-    if (cur0 && !(cur0.data && cur0.data.site) && cur0.pkg) {
+    if (cur0 && cur0.pkg && (cur0.kind === 'ep' || cur0.kind === 'package' || cur0.kind === 'report2')) {
       cur0._snapLoad = true;
       revFetch('?site=1&pkg=' + encodeURIComponent(cur0.pkg)).then(function (j) {
+        cur0._pkgSite = (j && j.ok) ? j : null;
         cur0._snap = (j && j.ok && j.ra && j.ra.data && j.ra.data.site) || null;
         cur0._snapLoad = false;
         if (r.cur === cur0) render();
