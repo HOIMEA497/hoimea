@@ -1172,7 +1172,7 @@ var _acctSafeBusy = false;
 function loadAcctSafety() {
   if (_acctSafeBusy || !CONFIG.dataUrl || !HOIAUTH() || navigator.onLine === false) return;
   _acctSafeBusy = true;
-  fetch(REVIEW_URL + '?officers=1').then(function (r) { return r.json(); }).then(function (j) {
+  revFetch('?officers=1').then(function (j) {
     _acctSafeBusy = false;
     if (j && j.ok && j.officers) {
       var a = j.officers.filter(Boolean);
