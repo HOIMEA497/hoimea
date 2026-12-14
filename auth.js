@@ -2,10 +2,13 @@
    بيتحمّل قبل app.js: بيقفل الشاشة بشاشة دخول، وبعد ما الحساب يتأكد بيحمّل باقي التطبيق. */
 (function () {
   var FN = 'https://ztujaicsydiewmfsmzyf.supabase.co/functions/v1/rapid-task';
-  var V = '115';
+  var V = '116';
   try { window.HOI_V = V; } catch (e) {}   /* نسخة الملفات: بتتحط على لينكات السكربتات اللي بتتحمّل بعدين */
   var K = { t: 'hoimea.token', r: 'hoimea.role', n: 'hoimea.name', u: 'hoimea.username' };
   var S = { token: '', role: '', name: '', username: '' };
+  /* رقم الجلسة: بيزيد مع كل دخول وكل خروج. أي رد قديم جاي من السيرفر
+     بيرجع بعد ما الجلسة اتغيرت بيترمي، عشان ما يكتبش دور واسم جلسة تانية. */
+  var gen = 0;
   var ROLE_AR = { owner: 'مالك التطبيق', admin: 'أدمن', safety: 'مسؤول السلامة', field: 'فريق الميدان' };
   var FIELD_OK = { home: 1, matrix: 1, ppe: 1, 'report-flow': 1, sites: 1, steps: 1, report: 1, export: 1, archive: 1, awareness: 1 };
 
@@ -18,10 +21,12 @@
   }
   function load() { S.token = ls(K.t); S.role = ls(K.r); S.name = ls(K.n); S.username = ls(K.u); window.HOI = S; }
   function save(j) {
+    gen++;
     S.token = j.token || ''; S.role = j.role || ''; S.name = j.name || ''; S.username = j.username || '';
     ls(K.t, S.token); ls(K.r, S.role); ls(K.n, S.name); ls(K.u, S.username); window.HOI = S;
   }
   function clear() {
+    gen++;
     S.token = ''; S.role = ''; S.name = ''; S.username = '';
     ls(K.t, null); ls(K.r, null); ls(K.n, null); ls(K.u, null); window.HOI = S;
   }
@@ -224,12 +229,14 @@
     document.head.appendChild(s);
   }
   function startApp() {
-    if (started) return;
-    started = true;
+    /* الدور على الصفحة يتظبط في كل مرة، حتى لو السكربتات كانت محمّلة من جلسة قديمة */
     try {
+      document.body.classList.remove('role-owner', 'role-admin', 'role-safety', 'role-field');
       document.body.classList.add('role-' + (S.role || 'field'));
       document.documentElement.setAttribute('data-role', S.role || '');
     } catch (e) {}
+    if (started) return;
+    started = true;
     bar();
     var q = [['extras.js?v=' + V], ['risk.js?v=' + V], ['app.js?v=' + V]];
     (function step(i) {
@@ -239,8 +246,8 @@
   }
 
   /* ---------- الإقلاع ---------- */
-  function me() {
-    return of.call(window, FN + '?au=me', { headers: { 'x-user-token': S.token } })
+  function me(tok) {
+    return of.call(window, FN + '?au=me', { headers: { 'x-user-token': tok } })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j._st = r.status; return j; }); });
   }
   function boot() {
@@ -256,7 +263,11 @@
       })();
       return;
     }
-    me().then(function (j) {
+    /* بناخد التوكن ورقم الجلسة وقت الطلب: لو المستخدم خرج أو دخل بحساب تاني
+       ورد الـme وصل متأخر، الرد ده بتاع جلسة قديمة ومش بنكتبه */
+    var g0 = gen, tok0 = S.token;
+    me(tok0).then(function (j) {
+      if (g0 !== gen || S.token !== tok0) return;
       if (j && j._st === 200 && j.ok) {
         S.role = j.role || S.role; S.name = j.name || S.name; S.username = j.username || S.username;
         ls(K.r, S.role); ls(K.n, S.name); ls(K.u, S.username);
@@ -266,7 +277,7 @@
       } else {
         startApp(); /* السيرفر مش راد: بنكمل بالجلسة المحفوظة */
       }
-    }).catch(function () { startApp(); });
+    }).catch(function () { if (g0 !== gen || S.token !== tok0) return; startApp(); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

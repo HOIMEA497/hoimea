@@ -641,6 +641,8 @@ var STORE_MODE = 'xlsx';  /* إيه اللي بيتخزن على السيرفر 
    بمعرّفات صوره، فإقفال باكدج ما بيمسحش أي صورة ولا بياخد مساحة زيادة. */
 var pkgState = { id: '', shotIds: [] };
 var archives = [];
+/* زر «ابدأ باكدج جديد»: الحالة بتاعت الدوستين (تأكيد الضغط التاني) */
+var newPkg = { _armed: false };
 
 var $app = document.getElementById('app');
 var $topstat = document.getElementById('topstat');
@@ -3438,6 +3440,86 @@ function viewReview() {
   });
   return h;
 }
+/* ===== ملخص بيانات الموقع اللي جت مع الطلب =====
+   مسؤول السلامة بيشوفه قبل ما يدوس «استكمل الصور»: بيانات الموقع، فحص العربية،
+   تقييم السواق، وملخص المحاضرة — كلها من الصورة اللي بعتها فريق الميدان مع تقييم المخاطر. */
+var REV_CTYPE_AR = { truck: 'نقل', sedan: 'ملاكي' };
+function revRow(lbl, val) {
+  var v = String(val == null ? '' : val).trim();
+  if (!v) return '';
+  return '<p class="sub"><b>' + esc(lbl) + ':</b> ' + esc(v) + '</p>';
+}
+function revYNCount(obj, list) {
+  var yes = 0, no = 0, bad = [];
+  (list || []).forEach(function (q, i) {
+    var a = obj && obj[i];
+    if (a === 'yes') yes++; else if (a === 'no') { no++; bad.push(i); }
+  });
+  return { yes: yes, no: no, bad: bad, total: (list || []).length };
+}
+function revSiteSummary(snap) {
+  if (!snap) return '';
+  var m = snap.meta || {}, v = snap.veh || {}, d = snap.drv || {}, t = snap.tbt || {};
+  var h = '';
+  h += '<div class="card"><b>بيانات الموقع (اللي جت مع الطلب)</b>';
+  h += revRow('الموقع', m.siteName);
+  h += revRow('القسم', m.section);
+  h += revRow('المحافظة', m.gov);
+  h += revRow('النشاط', m.activity);
+  h += revRow('المقاول', m.contractor);
+  h += revRow('التاريخ', m.date);
+  h += revRow('المهندس', m.engineer);
+  h += revRow('التيم', m.team);
+  h += revRow('السواق', m.driver);
+  h += revRow('اللوحة', m.plate);
+  h += revRow('مسؤول السلامة', m.officer);
+  h += '</div>';
+
+  var vc = revYNCount(v.a, VEH_ITEMS);
+  h += '<div class="card"><b>فحص العربية</b>';
+  h += revRow('السواق', v.name);
+  h += revRow('السيارة', v.carno);
+  h += revRow('النوع', REV_CTYPE_AR[v.ctype] || v.ctype);
+  h += revRow('الموقع', v.site);
+  h += revRow('التاريخ', v.date);
+  h += '<p class="sub">البنود: ' + vc.total + ' · نعم ' + vc.yes + ' · لا ' + vc.no + (vc.total - vc.yes - vc.no > 0 ? ' · من غير إجابة ' + (vc.total - vc.yes - vc.no) : '') + '</p>';
+  vc.bad.forEach(function (i) {
+    var n = String((v.notes || {})[i] || '').trim();
+    h += '<p class="sub">لا · ' + esc(VEH_ITEMS[i][1]) + (n ? ' — ' + esc(n) : '') + '</p>';
+  });
+  h += revRow('تعليق مدير الحركة', v.mgr);
+  h += '</div>';
+
+  var dc = revYNCount(d.q, DRV_Q);
+  h += '<div class="card"><b>تقييم السواق</b>';
+  h += revRow('السواق', d.name);
+  h += revRow('اللوحة', d.plate);
+  h += revRow('التاريخ', d.date);
+  h += revRow('الموظف', d.emp);
+  h += revRow('الرقم الوظيفي', d.empid);
+  h += revRow('الموبايل', d.mobile);
+  h += '<p class="sub">الأسئلة: ' + dc.total + ' · نعم ' + dc.yes + ' · لا ' + dc.no + (dc.total - dc.yes - dc.no > 0 ? ' · من غير إجابة ' + (dc.total - dc.yes - dc.no) : '') + '</p>';
+  dc.bad.forEach(function (i) {
+    var c = String((d.c || {})[i] || '').trim();
+    h += '<p class="sub">لا · ' + esc(DRV_Q[i][1]) + (c ? ' — ' + esc(c) : '') + '</p>';
+  });
+  h += '</div>';
+
+  var att = (t.att || []).filter(function (a) { return String((a && a.n) || '').trim(); });
+  h += '<div class="card"><b>ملخص المحاضرة (TBT)</b>';
+  h += revRow('الموقع', t.site);
+  h += revRow('التاريخ', t.date);
+  h += revRow('الوقت', t.time);
+  h += revRow('المسؤول', t.incharge);
+  h += revRow('الموضوع', t.subj);
+  h += revRow('التعليقات', t.comments);
+  h += '<p class="sub">الحاضرين: ' + att.length + '</p>';
+  att.forEach(function (a) {
+    h += '<p class="sub">' + esc(a.n) + (a.id ? ' · ' + esc(a.id) : '') + (a.d ? ' · ' + esc(a.d) : '') + '</p>';
+  });
+  h += '</div>';
+  return h;
+}
 function viewRevItem(it) {
   var h = '<button type="button" class="btn ghost" data-rev-back="1" style="min-height:44px;margin-bottom:10px">→ كل المراجعات</button>';
   h += '<h1>' + REV_KIND_AR[it.kind] || it.kind + '</h1>';
@@ -3459,6 +3541,9 @@ function viewRevItem(it) {
     });
     h += '</div>';
   }
+  var _snap = it._snap || (it.data && it.data.site) || null;
+  if (_snap) h += revSiteSummary(_snap);
+  else if (it._snapLoad) h += '<div class="card"><p class="sub">بنجيب بيانات الموقع اللي جت مع الطلب...</p></div>';
   if ((state.mode || 'physical') === 'physical' && revRole() === 'safety' && it.status === 'approved') {
     h += '<div class="btn-row"><button type="button" class="btn" data-rev-continue="' + it.id + '">استكمل الصور</button></div>';
   }
@@ -3484,7 +3569,17 @@ document.addEventListener('click', function (ev) {
   if (t.getAttribute('data-rev-open')) {
     ev.preventDefault();
     var id = Number(t.getAttribute('data-rev-open'));
-    r.cur = (r.items || []).filter(function (x) { return Number(x.id) === id; })[0] || null;
+    var cur0 = (r.items || []).filter(function (x) { return Number(x.id) === id; })[0] || null;
+    r.cur = cur0;
+    /* تقييم المخاطر بيجي معاه صورة الموقع كاملة؛ لو البند خطة طوارئ بنجيبها من نفس الباكدج */
+    if (cur0 && !(cur0.data && cur0.data.site) && cur0.pkg) {
+      cur0._snapLoad = true;
+      revFetch('?site=1&pkg=' + encodeURIComponent(cur0.pkg)).then(function (j) {
+        cur0._snap = (j && j.ok && j.ra && j.ra.data && j.ra.data.site) || null;
+        cur0._snapLoad = false;
+        if (r.cur === cur0) render();
+      }).catch(function () { cur0._snapLoad = false; if (r.cur === cur0) render(); });
+    }
     render(); return;
   }
   if (t.getAttribute('data-rev-continue')) {
