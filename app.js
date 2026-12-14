@@ -1590,7 +1590,7 @@ function bindEvents() {
     if (t.getAttribute('data-mode')) {
       e.preventDefault();
       state.mode = t.getAttribute('data-mode') === 'remote' ? 'remote' : 'physical';
-      try { idbPut('kv', { id: 'mode', v: state.mode }); } catch (e3) {}
+      try { idbPut('kv', { v: state.mode }, 'mode'); } catch (e3) {}
       state.screen = 'start';
       render(); return;
     }
@@ -3626,7 +3626,7 @@ document.addEventListener('click', function (ev) {
   if (t.getAttribute('data-rev-mode')) {
     ev.preventDefault();
     state.mode = t.getAttribute('data-rev-mode') === 'remote' ? 'remote' : 'physical';
-    try { idbPut('kv', { id: 'mode', v: state.mode }); } catch (e) {}
+    try { idbPut('kv', { v: state.mode }, 'mode'); } catch (e) {}
     render(); return;
   }
   if (t.getAttribute('data-rev')) { ev.preventDefault(); revSubmit(t.getAttribute('data-rev')); return; }
