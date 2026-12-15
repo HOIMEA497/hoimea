@@ -1966,7 +1966,10 @@ async function addFiles(stepId, fileList) {
     state.shots.push(rec);
     existing.push(rec);
     rememberShot(rec.id);
-    state.preview = { id: rec.id, url: rec.thumb, ts: ts, stepId: stepId, pending: true };
+    /* البريفيو بيعرض الملف الأصلي بكامل جودته على طول (المصغّرة 320 كانت بتتكبر وتبان باهتة) */
+    var _pvUrl = rec.thumb;
+    try { _pvUrl = URL.createObjectURL(f); } catch (e) { _pvUrl = rec.thumb; }
+    state.preview = { id: rec.id, url: _pvUrl, ts: ts, stepId: stepId, pending: true };
     render();
     toast('تم');
     finishShot(rec, f);
