@@ -3413,6 +3413,7 @@ function viewReview() {
   var r = revState();
   var _back = '<button type="button" class="btn ghost" data-nav="home" style="min-height:44px;margin-bottom:10px">→ الرئيسية</button>';
   if (r.busy && !r.items) return _back + '<h1>HOI Report</h1><p class="sub">بنجيب البيانات...</p>';
+  if (r.group) { var _g = revFindGroup(r.group); if (_g) return viewRevGroup(_g); r.group = null; }
   if (r.cur) return viewRevItem(r.cur);
   var role = revRole();
   var reviewer = (role === 'owner' || role === 'admin' || role === 'safety');
@@ -3458,26 +3459,122 @@ function viewReview() {
     }
     return h;
   }
-  /* مسؤول السلامة: قائمة مستني مراجعتك */
+  /* مسؤول السلامة: صف واحد لكل موقع + اللي بعته، والدوس عليه بيفتح كل الفورمات */
   var REV_ST_LIST = { pending: 'مستني اعتماد', needs_changes: 'محتاج تعديل', approved: 'معتمد' };
-  var items = (r.items || []).filter(function (x) { return x.status !== 'approved'; });
-  var done = (r.items || []).filter(function (x) { return x.status === 'approved'; });
-  h += '<p class="sub">مستني مراجعتك: ' + items.length + '</p>';
-  if (!items.length) h += '<div class="card"><b>مفيش حاجة مستنية</b><p class="sub">كل التقييمات والخطط المرسلة اتراجعت.</p></div>';
+  var groups = revGroups(r.items || []);
+  var todo = groups.filter(function (g) { return revGroupStatus(g) !== 'approved'; });
+  var done = groups.filter(function (g) { return revGroupStatus(g) === 'approved'; });
+  h += '<p class="sub">مستني مراجعتك: ' + todo.length + '</p>';
+  if (!todo.length) h += '<div class="card"><b>مفيش حاجة مستنية</b><p class="sub">كل التقييمات والخطط المرسلة اتراجعت.</p></div>';
   if (done.length) {
     h += '<h2 style="margin:18px 0 8px">معتمد — استكمل الصور</h2>';
-    done.forEach(function (it) {
-      h += '<button type="button" class="tile noico" style="width:100%;text-align:right" data-rev-open="' + it.id + '">' +
-        '<span class="tile-t">' + esc(it.site || 'موقع') + ' · ' + (REV_KIND_AR[it.kind] || it.kind) + '</span>' +
-        '<span class="tile-s">' + esc(it.by || '-') + ' · ' + (REV_ST_LIST[it.status] || it.status) + '</span></button>';
-    });
+    done.forEach(function (g) { h += revGroupRow(g); });
   }
-  items.forEach(function (it) {
-    h += '<button type="button" class="tile noico" style="width:100%;text-align:right" data-rev-open="' + it.id + '">' +
-      '<span class="tile-t">' + esc(it.site || 'موقع') + ' · ' + (REV_KIND_AR[it.kind] || it.kind) + '</span>' +
-      '<span class="tile-s">' + esc(it.by || '-') + ' · ' + (REV_ST_LIST[it.status] || it.status) + ' · ' + esc(it.created_at) + '</span></button>';
-  });
+  todo.forEach(function (g) { h += revGroupRow(g); });
   return h;
+}
+
+/* مجموعة = نفس الموقع + نفس اللي بعت (المهندس/التيم ليدر) */
+function revGroups(items) {
+  var map = {}, out = [];
+  (items || []).forEach(function (it) {
+    var k = String(it.pkg || '') + '|' + String(it.by || '');
+    if (!map[k]) { map[k] = { key: k, pkg: it.pkg, site: it.site, section: it.section, by: it.by, created: it.created_at, items: [] }; out.push(map[k]); }
+    map[k].items.push(it);
+    if (it.created_at && (!map[k].created || it.created_at < map[k].created)) map[k].created = it.created_at;
+  });
+  return out;
+}
+function revGroupStatus(g) {
+  var st = (g.items || []).map(function (x) { return x.status; });
+  if (st.indexOf('needs_changes') >= 0) return 'needs_changes';
+  if (st.indexOf('pending') >= 0) return 'pending';
+  return 'approved';
+}
+function revGroupRow(g) {
+  var st = revGroupStatus(g);
+  var ST = { pending: 'مستني اعتماد', needs_changes: 'محتاج تعديل', approved: 'معتمد' };
+  return '<button type="button" class="tile noico" style="width:100%;text-align:right" data-rev-group="' + esc(g.key) + '">' +
+    '<span class="tile-t">' + esc(g.site || 'موقع') + ' · ' + esc(g.by || '-') + '</span>' +
+    '<span class="tile-s">' + (ST[st] || st) + ' · ' + esc(g.created || '') + ' · ' + (g.items || []).length + ' فورم</span></button>';
+}
+/* شاشة المجموعة: كل الفورمات اللي بعتها نفس الشخص لنفس الموقع، وبعدها القرار */
+function viewRevGroup(g) {
+  var h = '<button type="button" class="btn ghost" data-rev-back="1" style="min-height:44px;margin-bottom:10px">→ كل المراجعات</button>';
+  var st = revGroupStatus(g);
+  var ST = { pending: 'مستني اعتماد', needs_changes: 'محتاج تعديل', approved: 'معتمد' };
+  h += '<h1>' + esc(g.site || 'موقع') + '</h1>';
+  h += '<p class="sub">' + esc(g.by || '-') + (g.section ? ' · ' + esc(g.section) : '') + ' · ' + (ST[st] || st) + '</p>';
+  var ra = (g.items || []).filter(function (x) { return x.kind === 'ra'; })[0] || null;
+  var ep = (g.items || []).filter(function (x) { return x.kind === 'ep'; })[0] || null;
+  var snap = (ra && ra.data && ra.data.site) || null;
+  if (snap) h += revMetaCard(snap.meta);
+  if (ra && ra.data) h += revRisksCard(ra.data);
+  else h += '<div class="card"><b>تقييم المخاطر</b><p class="sub">لسه مابعتش.</p></div>';
+  if (ep && ep.data) h += revPlanCard(ep.data);
+  else h += '<div class="card"><b>خطة الطوارئ</b><p class="sub">لسه مابعتش.</p></div>';
+  if (snap) { h += revVehCard(snap.veh); h += revDrvCard(snap.drv); h += revTbtCard(snap.tbt); }
+  var role = revRole();
+  if (role === 'owner' || role === 'admin' || role === 'safety') {
+    if (st === 'approved') {
+      h += '<div class="issue ok"><b>معتمد</b></div>';
+      if (role === 'safety') h += '<div class="btn-row"><button type="button" class="btn" data-rev-gcont="' + esc(g.key) + '">استكمل الصور</button></div>';
+    } else {
+      h += '<div class="card"><b>القرار</b>' +
+        '<div class="btn-row"><button type="button" class="btn" data-rev-gok="' + esc(g.key) + '">اعتماد</button></div>' +
+        '<label class="sub">سبب الرجوع للتعديل (إجباري لو هترجع)</label>' +
+        '<input id="revgm" type="text" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cdd8e4;border-radius:10px" />' +
+        '<div class="btn-row"><button type="button" class="btn danger" data-rev-gno="' + esc(g.key) + '">رجوع للتعديل</button></div></div>';
+    }
+  }
+  return h;
+}
+function revFindGroup(key) {
+  var gs = revGroups(revState().items || []);
+  for (var i = 0; i < gs.length; i++) if (gs[i].key === key) return gs[i];
+  return null;
+}
+/* مسؤول السلامة بيكمل على نفس البيانات المعتمدة */
+function revContinueWith(cur) {
+  var r = revState();
+  cur = cur || {};
+  state.meta.siteName = cur.site || state.meta.siteName;
+  state.meta.section = cur.section || state.meta.section;
+  state.meta.officer = (localStorage.getItem('hoimea.name') || state.meta.officer);
+  state.meta.date = todayISO();
+  state.mode = 'physical';
+  toast('بنجهّز بيانات الاعتماد...');
+  revRestore(cur).then(function () {
+    r.cur = null;
+    r.group = null;
+    state.screen = 'steps';
+    render();
+  });
+}
+/* اعتماد أو رجوع لكل الفورمات في المجموعة */
+function revDecideGroup(g, st, comment) {
+  var r = revState();
+  if (r.busy || !g) return;
+  var todo = (g.items || []).filter(function (x) { return x.status !== st; });
+  if (!todo.length) { toast('مفيش حاجة محتاجة قرار'); return; }
+  r.busy = true; render();
+  var i = 0;
+  function step() {
+    if (i >= todo.length) {
+      r.busy = false; r.group = null;
+      toast(st === 'approved' ? 'تم الاعتماد' : 'رجع للتعديل');
+      revLoadList();
+      return;
+    }
+    var it = todo[i++];
+    revFetch('?decide=1', { method: 'POST', body: { id: it.id, status: st, comment: comment || '' } })
+      .then(function (j) {
+        if (!j || !j.ok) { r.busy = false; toast('مش اتحفظ: ' + ((j && j.error) || 'خطأ')); revLoadList(); return; }
+        step();
+      })
+      .catch(function () { r.busy = false; toast('مفيش اتصال'); render(); });
+  }
+  step();
 }
 /* ===== ملخص بيانات الموقع اللي جت مع الطلب =====
    مسؤول السلامة بيشوفه قبل ما يدوس «استكمل الصور»: بيانات الموقع، فحص العربية،
@@ -3496,11 +3593,10 @@ function revYNCount(obj, list) {
   });
   return { yes: yes, no: no, bad: bad, total: (list || []).length };
 }
-function revSiteSummary(snap) {
-  if (!snap) return '';
-  var m = snap.meta || {}, v = snap.veh || {}, d = snap.drv || {}, t = snap.tbt || {};
-  var h = '';
-  h += '<div class="card"><b>بيانات الموقع (اللي جت مع الطلب)</b>';
+/* كروت القراءة منفصلة عشان شاشة المجموعة ترتب الفورمات: موقع ← مخاطر ← طوارئ ← عربية ← سواق ← محاضرة */
+function revMetaCard(m) {
+  m = m || {};
+  var h = '<div class="card"><b>بيانات الموقع (اللي جت مع الطلب)</b>';
   h += revRow('الموقع', m.siteName);
   h += revRow('القسم', m.section);
   h += revRow('المحافظة', m.gov);
@@ -3512,10 +3608,12 @@ function revSiteSummary(snap) {
   h += revRow('السواق', m.driver);
   h += revRow('اللوحة', m.plate);
   h += revRow('مسؤول السلامة', m.officer);
-  h += '</div>';
-
+  return h + '</div>';
+}
+function revVehCard(v) {
+  v = v || {};
   var vc = revYNCount(v.a, VEH_ITEMS);
-  h += '<div class="card"><b>فحص العربية</b>';
+  var h = '<div class="card"><b>فحص العربية</b>';
   h += revRow('السواق', v.name);
   h += revRow('السيارة', v.carno);
   h += revRow('النوع', REV_CTYPE_AR[v.ctype] || v.ctype);
@@ -3528,10 +3626,12 @@ function revSiteSummary(snap) {
       ((v.a || {})[i] === 'no' && n ? '<div class="rvf-note">' + esc(n) + '</div>' : '') + '</div>';
   });
   h += revRow('تعليق مدير الحركة', v.mgr);
-  h += '</div>';
-
+  return h + '</div>';
+}
+function revDrvCard(d) {
+  d = d || {};
   var dc = revYNCount(d.q, DRV_Q);
-  h += '<div class="card"><b>تقييم السواق</b>';
+  var h = '<div class="card"><b>تقييم السواق</b>';
   h += revRow('السواق', d.name);
   h += revRow('اللوحة', d.plate);
   h += revRow('التاريخ', d.date);
@@ -3542,10 +3642,12 @@ function revSiteSummary(snap) {
   DRV_Q.forEach(function (q, i) {
     h += '<div class="rvf-item"><div class="rvf-r" style="margin:0">' + (i + 1) + '. ' + esc(q[1]) + '</div>' + revYNChips((d.q || {})[i]) + '</div>';
   });
-  h += '</div>';
-
+  return h + '</div>';
+}
+function revTbtCard(t) {
+  t = t || {};
   var att = (t.att || []).filter(function (a) { return String((a && a.n) || '').trim(); });
-  h += '<div class="card"><b>ملخص المحاضرة (TBT)</b>';
+  var h = '<div class="card"><b>ملخص المحاضرة (TBT)</b>';
   h += revRow('الموقع', t.site);
   h += revRow('التاريخ', t.date);
   h += revRow('الوقت', t.time);
@@ -3556,90 +3658,11 @@ function revSiteSummary(snap) {
   att.forEach(function (a) {
     h += '<p class="sub">' + esc(a.n) + (a.id ? ' · ' + esc(a.id) : '') + (a.d ? ' · ' + esc(a.d) : '') + '</p>';
   });
-  h += '</div>';
-  return h;
-}
-/* كروت القراءة: بنود تقييم المخاطر، خطة الطوارئ، وصور الباكدج — بتتستخدم في بند مسؤول السلامة
-   وفي بند الباكدج اللي الإدارة بتعتمده. */
-/* الفورم في وضع قراءة: نفس بنود الفورم ونفس الاختيارات، والخيار اللي اتختار بيبان مفعّل */
-/* الملاحظة بتظهر بس لو نص حقيقي: أي رقم لوحده (طابع وقت) مبيتعرضش كملاحظة */
-function revNoteText(v) {
-  if (v == null) return '';
-  if (typeof v === 'number') return '';
-  var s = String(v).trim();
-  if (!s) return '';
-  if (/^[0-9]+$/.test(s)) return '';
-  return s;
-}
-function revChip(label, on) {
-  return '<span class="rvf-chip' + (on ? ' on' : '') + '">' + (on ? '✓ ' : '') + esc(label) + '</span>';
-}
-function revYNChips(val) {
-  return '<span class="rvf-chips">' + revChip('نعم', val === 'yes') + revChip('لا', val === 'no') + '</span>';
-}
-function revRisksCard(d) {
-  d = d || {};
-  var ans = d.ans || [], txt = d.txt || [];
-  var rows = d.risks || [];
-  /* البنود القديمة (قبل ما الأكواد تتبعت) بنستخرج منها الإجابة من آخر خانة في السطر */
-  if (!ans.length && rows.length) {
-    var derived = rows.map(function (r0) {
-      var row = Array.isArray(r0) ? r0 : [r0.h || r0.n || '', r0.c || '', r0.s != null ? r0.s : '', r0.l != null ? r0.l : '', r0.score != null ? r0.score : ''];
-      var last = String(row[row.length - 1] == null ? '' : row[row.length - 1]).trim();
-      var k = RISK_CH.indexOf(last);
-      return k >= 0 ? RISK_KEYS[k] : '';
-    });
-    if (derived.length && derived.filter(Boolean).length === derived.length) ans = derived;
-  }
-  /* لو الاستخراج فشل: بنرجع للعرض القديم */
-  if (!ans.length && rows.length) {
-    var ho = '<div class="card"><b>البنود (' + rows.length + ')</b>';
-    rows.forEach(function (r0) {
-      var row = Array.isArray(r0) ? r0 : [r0.h || r0.n || '', r0.c || '', r0.s != null ? r0.s : '', r0.l != null ? r0.l : '', r0.score != null ? r0.score : ''];
-      ho += '<p class="sub">' + row.map(function (c) { return esc(String(c == null ? '' : c)); }).join(' | ') + '</p>';
-    });
-    if (d.note) ho += '<p class="sub">ملاحظة: ' + esc(d.note) + '</p>';
-    return ho + '</div>';
-  }
-  var h = '<div class="card"><b>تقييم المخاطر (' + RISK_ITEMS.length + ' بند)</b>';
-  RISK_ITEMS.forEach(function (it, i) {
-    var v = String(ans[i] || '');
-    h += '<div class="rvf-item">';
-    h += '<div class="rvf-h">' + (i + 1) + '. ' + esc(it.n || '') + '</div>';
-    if (it.e) h += '<div class="rvf-r"><span class="rvf-k">المعرض للخطر</span>' + esc(it.e) + '</div>';
-    if (it.c && it.c.length) h += '<div class="rvf-r"><span class="rvf-k">التحكم فى المخاطر</span>' + esc(it.c.join(' · ')) + '</div>';
-    var ii = it.i || [];
-    h += '<div class="rvf-r"><span class="rvf-k">الشدة</span><b>' + esc(String(ii[0] == null ? '-' : ii[0])) + '</b>' +
-      '<span class="rvf-k" style="margin-inline-start:14px">الاحتمالية</span><b>' + esc(String(ii[1] == null ? '-' : ii[1])) + '</b>' +
-      '<span class="rvf-k" style="margin-inline-start:14px">التقييم</span><b>' + esc(String(ii[2] == null ? '-' : ii[2])) + '</b></div>';
-    h += '<div class="rvf-chips">' + RISK_CH.map(function (c, k) { return revChip(c, v === RISK_KEYS[k]); }).join('') + '</div>';
-    var _nt = revNoteText(txt[i]);
-    if (_nt) h += '<div class="rvf-note">' + esc(_nt) + '</div>';
-    h += '</div>';
-  });
-  if (d.note) h += '<p class="sub" style="margin-top:10px">ملاحظة: ' + esc(d.note) + '</p>';
   return h + '</div>';
 }
-function revPlanCard(d) {
-  d = d || {};
-  var f = d.f99 || {};
-  var LBL = [['hospital', 'اقرب مستشفى للموقع'], ['phone', 'رقم السائق'], ['rescue', 'المسؤول عن الانقاذ داخل الموقع'],
-    ['evac', 'المسؤول عن اخلاء الموقع'], ['firstaid', 'المسؤول عن الاسعافات الاوليه'], ['fire', 'المسؤول عن مكافحه الحريق'],
-    ['assembly', 'نقطة التجمع'], ['dist', 'المسافة المقدرة (كم)'], ['eta', 'الوقت المتوقع للوصول (دقيقة)'], ['map', 'ملاحظات على الخريطة']];
-  var any = false;
-  var h = '<div class="card"><b>خطة الطوارئ</b>';
-  LBL.forEach(function (kv) {
-    var v = String(f[kv[0]] == null ? '' : f[kv[0]]).trim();
-    if (!v) return;
-    any = true;
-    h += '<div class="rvf-r"><span class="rvf-k">' + esc(kv[1]) + '</span>' + esc(v) + '</div>';
-  });
-  if (!any && d.lines && d.lines.length) {
-    d.lines.forEach(function (l) {
-      h += '<p class="sub">' + esc(Array.isArray(l) ? (l[0] + ': ' + (l[1] || '-')) : String(l)) + '</p>';
-    });
-  }
-  return h + '</div>';
+function revSiteSummary(snap) {
+  if (!snap) return '';
+  return revMetaCard(snap.meta) + revVehCard(snap.veh) + revDrvCard(snap.drv) + revTbtCard(snap.tbt);
 }
 function revPhotosCard(d) {
   d = d || {};
@@ -3686,7 +3709,7 @@ function viewRevItem(it) {
   return h;
 }
 document.addEventListener('click', function (ev) {
-  var t = ev.target && ev.target.closest ? ev.target.closest('[data-rev],[data-rev-open],[data-rev-ok],[data-rev-no],[data-rev-back],[data-rev-mode],[data-rev-continue]') : null;
+  var t = ev.target && ev.target.closest ? ev.target.closest('[data-rev],[data-rev-open],[data-rev-ok],[data-rev-no],[data-rev-back],[data-rev-mode],[data-rev-continue],[data-rev-group],[data-rev-gok],[data-rev-gno],[data-rev-gcont]') : null;
   if (!t) return;
   var r = revState();
   if (t.getAttribute('data-rev-mode')) {
@@ -3696,7 +3719,24 @@ document.addEventListener('click', function (ev) {
     render(); return;
   }
   if (t.getAttribute('data-rev')) { ev.preventDefault(); revSubmit(t.getAttribute('data-rev')); return; }
-  if (t.getAttribute('data-rev-back')) { ev.preventDefault(); r.cur = null; render(); return; }
+  if (t.getAttribute('data-rev-back')) { ev.preventDefault(); r.cur = null; r.group = null; render(); return; }
+  if (t.getAttribute('data-rev-group')) { ev.preventDefault(); r.cur = null; r.group = t.getAttribute('data-rev-group'); render(); return; }
+  if (t.getAttribute('data-rev-gok')) { ev.preventDefault(); revDecideGroup(revFindGroup(t.getAttribute('data-rev-gok')), 'approved', ''); return; }
+  if (t.getAttribute('data-rev-gno')) {
+    ev.preventDefault();
+    var gm = document.getElementById('revgm');
+    var gcm = gm ? String(gm.value || '').trim() : '';
+    if (!gcm) { toast('اكتب سبب الرجوع'); return; }
+    revDecideGroup(revFindGroup(t.getAttribute('data-rev-gno')), 'needs_changes', gcm);
+    return;
+  }
+  if (t.getAttribute('data-rev-gcont')) {
+    ev.preventDefault();
+    var gc = revFindGroup(t.getAttribute('data-rev-gcont')) || {};
+    var gcur = (gc.items || []).filter(function (x) { return x.kind === 'ra'; })[0] || (gc.items || [])[0] || {};
+    revContinueWith(gcur);
+    return;
+  }
   if (t.getAttribute('data-rev-open')) {
     ev.preventDefault();
     var id = Number(t.getAttribute('data-rev-open'));
@@ -3716,18 +3756,7 @@ document.addEventListener('click', function (ev) {
   }
   if (t.getAttribute('data-rev-continue')) {
     ev.preventDefault();
-    var cur = r.cur || {};
-    state.meta.siteName = cur.site || state.meta.siteName;
-    state.meta.section = cur.section || state.meta.section;
-    state.meta.officer = (localStorage.getItem('hoimea.name') || state.meta.officer);
-    state.meta.date = todayISO();
-    state.mode = 'physical';
-    toast('بنجهّز بيانات الاعتماد...');
-    revRestore(cur).then(function () {
-      r.cur = null;
-      state.screen = 'steps';
-      render();
-    });
+    revContinueWith(r.cur || {});
     return;
   }
   if (t.getAttribute('data-rev-ok')) { ev.preventDefault(); revDecide(Number(t.getAttribute('data-rev-ok')), 'approved', ''); return; }
