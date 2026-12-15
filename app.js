@@ -3593,6 +3593,86 @@ function revYNCount(obj, list) {
   });
   return { yes: yes, no: no, bad: bad, total: (list || []).length };
 }
+/* الملاحظة بتظهر بس لو نص حقيقي: أي رقم لوحده (طابع وقت) مبيتعرضش كملاحظة */
+function revNoteText(v) {
+  if (v == null) return '';
+  if (typeof v === 'number') return '';
+  var s = String(v).trim();
+  if (!s) return '';
+  if (/^[0-9]+$/.test(s)) return '';
+  return s;
+}
+/* الفورم في وضع قراءة: نفس بنود الفورم ونفس الاختيارات، والخيار اللي اتختار بيبان مفعّل */
+function revChip(label, on) {
+  return '<span class="rvf-chip' + (on ? ' on' : '') + '">' + (on ? '✓ ' : '') + esc(label) + '</span>';
+}
+function revYNChips(val) {
+  return '<span class="rvf-chips">' + revChip('نعم', val === 'yes') + revChip('لا', val === 'no') + '</span>';
+}
+function revRisksCard(d) {
+  d = d || {};
+  var ans = d.ans || [], txt = d.txt || [];
+  var rows = d.risks || [];
+  /* البنود القديمة (قبل ما الأكواد تتبعت) بنستخرج منها الإجابة من آخر خانة في السطر */
+  if (!ans.length && rows.length) {
+    var derived = rows.map(function (r0) {
+      var row = Array.isArray(r0) ? r0 : [r0.h || r0.n || '', r0.c || '', r0.s != null ? r0.s : '', r0.l != null ? r0.l : '', r0.score != null ? r0.score : ''];
+      var last = String(row[row.length - 1] == null ? '' : row[row.length - 1]).trim();
+      var k = RISK_CH.indexOf(last);
+      return k >= 0 ? RISK_KEYS[k] : '';
+    });
+    if (derived.length && derived.filter(Boolean).length === derived.length) ans = derived;
+  }
+  /* لو الاستخراج فشل: بنرجع للعرض القديم */
+  if (!ans.length && rows.length) {
+    var ho = '<div class="card"><b>البنود (' + rows.length + ')</b>';
+    rows.forEach(function (r0) {
+      var row = Array.isArray(r0) ? r0 : [r0.h || r0.n || '', r0.c || '', r0.s != null ? r0.s : '', r0.l != null ? r0.l : '', r0.score != null ? r0.score : ''];
+      ho += '<p class="sub">' + row.map(function (c) { return esc(String(c == null ? '' : c)); }).join(' | ') + '</p>';
+    });
+    if (d.note) ho += '<p class="sub">ملاحظة: ' + esc(d.note) + '</p>';
+    return ho + '</div>';
+  }
+  var h = '<div class="card"><b>تقييم المخاطر (' + RISK_ITEMS.length + ' بند)</b>';
+  RISK_ITEMS.forEach(function (it, i) {
+    var v = String(ans[i] || '');
+    h += '<div class="rvf-item">';
+    h += '<div class="rvf-h">' + (i + 1) + '. ' + esc(it.n || '') + '</div>';
+    if (it.e) h += '<div class="rvf-r"><span class="rvf-k">المعرض للخطر</span>' + esc(it.e) + '</div>';
+    if (it.c && it.c.length) h += '<div class="rvf-r"><span class="rvf-k">التحكم فى المخاطر</span>' + esc(it.c.join(' · ')) + '</div>';
+    var ii = it.i || [];
+    h += '<div class="rvf-r"><span class="rvf-k">الشدة</span><b>' + esc(String(ii[0] == null ? '-' : ii[0])) + '</b>' +
+      '<span class="rvf-k" style="margin-inline-start:14px">الاحتمالية</span><b>' + esc(String(ii[1] == null ? '-' : ii[1])) + '</b>' +
+      '<span class="rvf-k" style="margin-inline-start:14px">التقييم</span><b>' + esc(String(ii[2] == null ? '-' : ii[2])) + '</b></div>';
+    h += '<div class="rvf-chips">' + RISK_CH.map(function (c, k) { return revChip(c, v === RISK_KEYS[k]); }).join('') + '</div>';
+    var _nt = revNoteText(txt[i]);
+    if (_nt) h += '<div class="rvf-note">' + esc(_nt) + '</div>';
+    h += '</div>';
+  });
+  if (d.note) h += '<p class="sub" style="margin-top:10px">ملاحظة: ' + esc(d.note) + '</p>';
+  return h + '</div>';
+}
+function revPlanCard(d) {
+  d = d || {};
+  var f = d.f99 || {};
+  var LBL = [['hospital', 'اقرب مستشفى للموقع'], ['phone', 'رقم السائق'], ['rescue', 'المسؤول عن الانقاذ داخل الموقع'],
+    ['evac', 'المسؤول عن اخلاء الموقع'], ['firstaid', 'المسؤول عن الاسعافات الاوليه'], ['fire', 'المسؤول عن مكافحه الحريق'],
+    ['assembly', 'نقطة التجمع'], ['dist', 'المسافة المقدرة (كم)'], ['eta', 'الوقت المتوقع للوصول (دقيقة)'], ['map', 'ملاحظات على الخريطة']];
+  var any = false;
+  var h = '<div class="card"><b>خطة الطوارئ</b>';
+  LBL.forEach(function (kv) {
+    var v = String(f[kv[0]] == null ? '' : f[kv[0]]).trim();
+    if (!v) return;
+    any = true;
+    h += '<div class="rvf-r"><span class="rvf-k">' + esc(kv[1]) + '</span>' + esc(v) + '</div>';
+  });
+  if (!any && d.lines && d.lines.length) {
+    d.lines.forEach(function (l) {
+      h += '<p class="sub">' + esc(Array.isArray(l) ? (l[0] + ': ' + (l[1] || '-')) : String(l)) + '</p>';
+    });
+  }
+  return h + '</div>';
+}
 /* كروت القراءة منفصلة عشان شاشة المجموعة ترتب الفورمات: موقع ← مخاطر ← طوارئ ← عربية ← سواق ← محاضرة */
 function revMetaCard(m) {
   m = m || {};
