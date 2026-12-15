@@ -636,7 +636,7 @@ async function buildReportXlsx(opts) {
       .forEach(function (kv) { pushRow(24, [{ v: kv[0], s: 3, span: 2 }, { v: kv[1] || '-', s: 4, span: NCOL - 2 }]); });
     pushRow(6, []);
     DRV_Q.forEach(function (q, i) {
-      pushRow(22, [{ v: String(i + 1) + '. ' + q[1], s: 4, span: 2 }, { v: YN[d.q[i]] || '-', s: 4 }, { v: (d.c && d.c[i]) || '-', s: 4, span: NCOL - 3 }]);
+      pushRow(22, [{ v: String(i + 1) + '. ' + q[1], s: 4, span: 2 }, { v: YN[d.q[i]] || '-', s: 4, span: NCOL - 2 }]);
     });
   })();
   useSheet(0);

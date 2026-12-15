@@ -336,7 +336,7 @@ function drvMissing() {
   if (!String(d.name || '').trim()) m.push('اسم السائق');
   if (!String(d.date || '').trim()) m.push('التاريخ');
   if (!String(d.plate || '').trim()) m.push('رقم اللوحة');
-  DRV_Q.forEach(function (q, i) { if (!d.q[i]) m.push('سؤال ' + (i + 1)); else if (d.q[i] === 'no' && !String(d.c[i] || '').trim()) m.push('تعليق سؤال ' + (i + 1)); });
+  DRV_Q.forEach(function (q, i) { if (!d.q[i]) m.push('سؤال ' + (i + 1)); });
   if (!String(d.emp || '').trim()) m.push('اسم الموظف');
   if (!String(d.empid || '').trim()) m.push('الرقم الوظيفي');
   if (!String(d.mobile || '').trim()) m.push('رقم الهاتف');
@@ -367,11 +367,11 @@ function vehMissing() {
   return m;
 }
 function vehComplete() { return !checklistOn() || !vehMissing().length; }
-function ynRow(kind, idx, ar, en, val, note) {
+function ynRow(kind, idx, ar, en, val, note, noNote) {
   var h = '<div class="rcard' + (val ? ' ans-' + (val === 'yes' ? 'ok' : 'bad') : '') + '" id="' + kind + idx + '"><div class="rmain">' +
     '<div class="rhd"><span class="rnum" style="width:34px;border-radius:13px">' + (idx + 1) + '</span><b dir="ltr" style="text-align:left;font-size:14px">' + esc(en) + '</b></div>' +
     '<div style="margin-top:4px">' + esc(ar) + '</div>';
-  if (val === 'no') h += '<div class="field" style="margin-top:8px"><label>' + (kind === 'veh' ? 'ملاحظات (إجباري)' : 'تعليق (إجباري)') + '</label><textarea data-' + kind + 'c="' + idx + '" placeholder="اكتب الملاحظة">' + esc(note || '') + '</textarea></div>';
+  if (val === 'no' && !noNote) h += '<div class="field" style="margin-top:8px"><label>' + (kind === 'veh' ? 'ملاحظات (إجباري)' : 'تعليق (إجباري)') + '</label><textarea data-' + kind + 'c="' + idx + '" placeholder="اكتب الملاحظة">' + esc(note || '') + '</textarea></div>';
   h += '</div><div class="rside"><div class="rstick">' +
     '<button type="button" class="rch ' + (val === 'yes' ? 'on ok' : '') + '" data-act="' + kind + '-set" data-i="' + idx + '" data-v="yes"><span class="rbx">' + (val === 'yes' ? '✓' : '') + '</span><span class="rtx">نعم</span></button>' +
     '<button type="button" class="rch ' + (val === 'no' ? 'on bad' : '') + '" data-act="' + kind + '-set" data-i="' + idx + '" data-v="no"><span class="rbx">' + (val === 'no' ? '✓' : '') + '</span><span class="rtx">لا</span></button>' +
@@ -449,12 +449,12 @@ function viewTbt() {
 }
 function viewDrv() {
   var d = drvEnsure(), m = drvMissing();
-  var h = resetBtnHtml() + formHead('open-tbt', 'Toolbox Talk', 'نموذج تقييم السائق', 'HOI-QHS-F100 · تقييم سلامة وجودة السائق · التعليق إجباري مع «لا»');
+  var h = resetBtnHtml() + formHead('open-tbt', 'Toolbox Talk', 'نموذج تقييم السائق', 'HOI-QHS-F100 · تقييم سلامة وجودة السائق');
   h += '<p class="sub">' + (m.length ? 'ناقص ' + m.length + ': ' + m.slice(0, 3).join(' · ') : 'الفورمة مكتملة') + '</p>';
   h += '<div class="card"><div class="field"><label>اسم السائق</label><input data-drvf="name" value="' + esc(d.name) + '"></div>' +
     '<div class="field"><label>التاريخ</label><input data-drvf="date" value="' + esc(d.date) + '" placeholder="YYYY-MM-DD"></div>' +
     '<div class="field"><label>رقم اللوحة</label><input data-drvf="plate" value="' + esc(d.plate) + '"></div></div>';
-  DRV_Q.forEach(function (q, i) { h += ynRow('drv', i, q[1], q[0], d.q[i], d.c[i]); });
+  DRV_Q.forEach(function (q, i) { h += ynRow('drv', i, q[1], q[0], d.q[i], '', true); });
   h += '<div class="card" style="margin-top:12px"><div class="field"><label>اسم الموظف</label><input data-drvf="emp" value="' + esc(d.emp) + '"></div>' +
     '<div class="field"><label>الرقم الوظيفي</label><input data-drvf="empid" value="' + esc(d.empid) + '"></div>' +
     '<div class="field"><label>رقم الهاتف</label><input data-drvf="mobile" value="' + esc(d.mobile) + '" inputmode="tel"></div></div>';
@@ -491,7 +491,7 @@ function drvTextLines() {
   var d = drvEnsure(), L = [], yes = 0, no = 0;
   DRV_Q.forEach(function (q, i) { if (d.q[i] === 'yes') yes++; if (d.q[i] === 'no') no++; });
   L.push('Driver Safety & Quality Evaluation · ' + (d.name || '-') + ' · لوحة ' + (d.plate || '-') + ' · تاريخ ' + (d.date || '-') + ' · نعم ' + yes + ' · لا ' + no);
-  DRV_Q.forEach(function (q, i) { L.push('DRV ' + (i + 1) + '. ' + q[1] + ' -> ' + (d.q[i] === 'yes' ? 'نعم' : d.q[i] === 'no' ? 'لا' : '-') + (d.q[i] === 'no' && d.c[i] ? ' | ' + d.c[i] : '')); });
+  DRV_Q.forEach(function (q, i) { L.push('DRV ' + (i + 1) + '. ' + q[1] + ' -> ' + (d.q[i] === 'yes' ? 'نعم' : d.q[i] === 'no' ? 'لا' : '-')); });
   L.push('DRV الموظف: ' + (d.emp || '-') + ' · وظيفي ' + (d.empid || '-') + ' · موبايل ' + (d.mobile || '-'));
   return L;
 }
@@ -3390,7 +3390,7 @@ function viewWait() {
       h += '<div class="issue ok"><b>معتمد</b>مسؤول السلامة بيستكمل التشيك ليست وباقي صور الموقع من عنده.</div>';
       h += '<div class="btn-row"><button type="button" class="btn secondary" data-act="new-package">ابدأ باكدج جديد</button></div>';
     }
-    else h += '<div class="issue warn"><b>واقف مستني اعتماد مسؤول السلامة</b>مش هتقدر تكمل للتشيك ليست ولا للصور — دي شغل مسؤول السلامة بعد الاعتماد.</div>';
+    else h += '<div class="issue warn"><b>واقف مستني اعتماد مسؤول السلامة</b></div>';
     return h;
   }
   var pk = s0 && s0.package, r2 = s0 && s0.report2;
@@ -3403,7 +3403,7 @@ function viewWait() {
     if (!r2 || r2.status === 'needs_changes') h += '<div class="btn-row"><button type="button" class="btn" data-act="open-report">افتح التقرير 2</button></div>';
     h += '<div class="btn-row"><button type="button" class="btn secondary" data-act="new-package">ابدأ باكدج جديد</button></div>';
   } else {
-    h += '<div class="issue warn"><b>واقف مستني اعتماد الإدارة</b>مفيش حاجة هتفتح لحد ما الأدمن يعتمد التقرير 1.</div>';
+    h += '<div class="issue warn"><b>واقف مستني اعتماد الإدارة</b></div>';
   }
   return h;
 }
@@ -3458,6 +3458,7 @@ function viewReview() {
     return h;
   }
   /* مسؤول السلامة: قائمة مستني مراجعتك */
+  var REV_ST_LIST = { pending: 'مستني اعتماد', needs_changes: 'محتاج تعديل', approved: 'معتمد' };
   var items = (r.items || []).filter(function (x) { return x.status !== 'approved'; });
   var done = (r.items || []).filter(function (x) { return x.status === 'approved'; });
   h += '<p class="sub">مستني مراجعتك: ' + items.length + '</p>';
@@ -3466,14 +3467,14 @@ function viewReview() {
     h += '<h2 style="margin:18px 0 8px">معتمد — استكمل الصور</h2>';
     done.forEach(function (it) {
       h += '<button type="button" class="tile noico" style="width:100%;text-align:right" data-rev-open="' + it.id + '">' +
-        '<span class="tile-t">' + esc(it.site || 'موقع') + ' · ' + REV_KIND_AR[it.kind] || it.kind + '</span>' +
-        '<span class="tile-s">معتمد · ' + esc(it.by) + '</span></button>';
+        '<span class="tile-t">' + esc(it.site || 'موقع') + ' · ' + (REV_KIND_AR[it.kind] || it.kind) + '</span>' +
+        '<span class="tile-s">' + esc(it.by || '-') + ' · ' + (REV_ST_LIST[it.status] || it.status) + '</span></button>';
     });
   }
   items.forEach(function (it) {
     h += '<button type="button" class="tile noico" style="width:100%;text-align:right" data-rev-open="' + it.id + '">' +
-      '<span class="tile-t">' + esc(it.site || 'موقع') + ' · ' + REV_KIND_AR[it.kind] || it.kind + '</span>' +
-      '<span class="tile-s">' + esc(it.by) + ' · ' + esc(it.created_at) + ' · ' + (REV_ST_AR[it.status] || it.status) + '</span></button>';
+      '<span class="tile-t">' + esc(it.site || 'موقع') + ' · ' + (REV_KIND_AR[it.kind] || it.kind) + '</span>' +
+      '<span class="tile-s">' + esc(it.by || '-') + ' · ' + (REV_ST_LIST[it.status] || it.status) + ' · ' + esc(it.created_at) + '</span></button>';
   });
   return h;
 }
@@ -3519,10 +3520,11 @@ function revSiteSummary(snap) {
   h += revRow('النوع', REV_CTYPE_AR[v.ctype] || v.ctype);
   h += revRow('الموقع', v.site);
   h += revRow('التاريخ', v.date);
-  h += '<p class="sub">البنود: ' + vc.total + ' · نعم ' + vc.yes + ' · لا ' + vc.no + (vc.total - vc.yes - vc.no > 0 ? ' · من غير إجابة ' + (vc.total - vc.yes - vc.no) : '') + '</p>';
-  vc.bad.forEach(function (i) {
+  h += '<p class="sub">نعم ' + vc.yes + ' · لا ' + vc.no + (vc.total - vc.yes - vc.no > 0 ? ' · من غير إجابة ' + (vc.total - vc.yes - vc.no) : '') + '</p>';
+  VEH_ITEMS.forEach(function (q, i) {
     var n = String((v.notes || {})[i] || '').trim();
-    h += '<p class="sub">لا · ' + esc(VEH_ITEMS[i][1]) + (n ? ' — ' + esc(n) : '') + '</p>';
+    h += '<div class="rvf-item"><div class="rvf-r" style="margin:0">' + (i + 1) + '. ' + esc(q[1]) + '</div>' + revYNChips((v.a || {})[i]) +
+      ((v.a || {})[i] === 'no' && n ? '<div class="rvf-note">' + esc(n) + '</div>' : '') + '</div>';
   });
   h += revRow('تعليق مدير الحركة', v.mgr);
   h += '</div>';
@@ -3535,10 +3537,9 @@ function revSiteSummary(snap) {
   h += revRow('الموظف', d.emp);
   h += revRow('الرقم الوظيفي', d.empid);
   h += revRow('الموبايل', d.mobile);
-  h += '<p class="sub">الأسئلة: ' + dc.total + ' · نعم ' + dc.yes + ' · لا ' + dc.no + (dc.total - dc.yes - dc.no > 0 ? ' · من غير إجابة ' + (dc.total - dc.yes - dc.no) : '') + '</p>';
-  dc.bad.forEach(function (i) {
-    var c = String((d.c || {})[i] || '').trim();
-    h += '<p class="sub">لا · ' + esc(DRV_Q[i][1]) + (c ? ' — ' + esc(c) : '') + '</p>';
+  h += '<p class="sub">نعم ' + dc.yes + ' · لا ' + dc.no + (dc.total - dc.yes - dc.no > 0 ? ' · من غير إجابة ' + (dc.total - dc.yes - dc.no) : '') + '</p>';
+  DRV_Q.forEach(function (q, i) {
+    h += '<div class="rvf-item"><div class="rvf-r" style="margin:0">' + (i + 1) + '. ' + esc(q[1]) + '</div>' + revYNChips((d.q || {})[i]) + '</div>';
   });
   h += '</div>';
 
@@ -3559,20 +3560,64 @@ function revSiteSummary(snap) {
 }
 /* كروت القراءة: بنود تقييم المخاطر، خطة الطوارئ، وصور الباكدج — بتتستخدم في بند مسؤول السلامة
    وفي بند الباكدج اللي الإدارة بتعتمده. */
+/* الفورم في وضع قراءة: نفس بنود الفورم ونفس الاختيارات، والخيار اللي اتختار بيبان مفعّل */
+function revChip(label, on) {
+  return '<span class="rvf-chip' + (on ? ' on' : '') + '">' + (on ? '✓ ' : '') + esc(label) + '</span>';
+}
+function revYNChips(val) {
+  return '<span class="rvf-chips">' + revChip('نعم', val === 'yes') + revChip('لا', val === 'no') + '</span>';
+}
 function revRisksCard(d) {
-  var h = '<div class="card"><b>البنود (' + d.risks.length + ')</b>';
-  d.risks.forEach(function (r0) {
-    var row = Array.isArray(r0) ? r0 : [r0.h || r0.n || '', r0.c || '', r0.s != null ? r0.s : '', r0.l != null ? r0.l : '', r0.score != null ? r0.score : ''];
-    h += '<p class="sub">' + row.map(function (c) { return esc(String(c == null ? '' : c)); }).join(' | ') + '</p>';
+  d = d || {};
+  var ans = d.ans || [], txt = d.txt || [];
+  var rows = d.risks || [];
+  /* البنود القديمة اللي ملهاش أكواد إجابة: بنرجع للعرض القديم */
+  if (!ans.length && rows.length) {
+    var ho = '<div class="card"><b>البنود (' + rows.length + ')</b>';
+    rows.forEach(function (r0) {
+      var row = Array.isArray(r0) ? r0 : [r0.h || r0.n || '', r0.c || '', r0.s != null ? r0.s : '', r0.l != null ? r0.l : '', r0.score != null ? r0.score : ''];
+      ho += '<p class="sub">' + row.map(function (c) { return esc(String(c == null ? '' : c)); }).join(' | ') + '</p>';
+    });
+    if (d.note) ho += '<p class="sub">ملاحظة: ' + esc(d.note) + '</p>';
+    return ho + '</div>';
+  }
+  var h = '<div class="card"><b>تقييم المخاطر (' + RISK_ITEMS.length + ' بند)</b>';
+  RISK_ITEMS.forEach(function (it, i) {
+    var v = String(ans[i] || '');
+    h += '<div class="rvf-item">';
+    h += '<div class="rvf-h">' + (i + 1) + '. ' + esc(it.n || '') + '</div>';
+    if (it.e) h += '<div class="rvf-r"><span class="rvf-k">المعرض للخطر</span>' + esc(it.e) + '</div>';
+    if (it.c && it.c.length) h += '<div class="rvf-r"><span class="rvf-k">التحكم فى المخاطر</span>' + esc(it.c.join(' · ')) + '</div>';
+    var ii = it.i || [];
+    h += '<div class="rvf-r"><span class="rvf-k">الشدة</span><b>' + esc(String(ii[0] == null ? '-' : ii[0])) + '</b>' +
+      '<span class="rvf-k" style="margin-inline-start:14px">الاحتمالية</span><b>' + esc(String(ii[1] == null ? '-' : ii[1])) + '</b>' +
+      '<span class="rvf-k" style="margin-inline-start:14px">التقييم</span><b>' + esc(String(ii[2] == null ? '-' : ii[2])) + '</b></div>';
+    h += '<div class="rvf-chips">' + RISK_CH.map(function (c, k) { return revChip(c, v === RISK_KEYS[k]); }).join('') + '</div>';
+    if (txt[i]) h += '<div class="rvf-note">' + esc(txt[i]) + '</div>';
+    h += '</div>';
   });
-  if (d.note) h += '<p class="sub">ملاحظة: ' + esc(d.note) + '</p>';
+  if (d.note) h += '<p class="sub" style="margin-top:10px">ملاحظة: ' + esc(d.note) + '</p>';
   return h + '</div>';
 }
 function revPlanCard(d) {
+  d = d || {};
+  var f = d.f99 || {};
+  var LBL = [['hospital', 'اقرب مستشفى للموقع'], ['phone', 'رقم السائق'], ['rescue', 'المسؤول عن الانقاذ داخل الموقع'],
+    ['evac', 'المسؤول عن اخلاء الموقع'], ['firstaid', 'المسؤول عن الاسعافات الاوليه'], ['fire', 'المسؤول عن مكافحه الحريق'],
+    ['assembly', 'نقطة التجمع'], ['dist', 'المسافة المقدرة (كم)'], ['eta', 'الوقت المتوقع للوصول (دقيقة)'], ['map', 'ملاحظات على الخريطة']];
+  var any = false;
   var h = '<div class="card"><b>خطة الطوارئ</b>';
-  d.lines.forEach(function (l) {
-    h += '<p class="sub">' + esc(Array.isArray(l) ? (l[0] + ': ' + (l[1] || '-')) : String(l)) + '</p>';
+  LBL.forEach(function (kv) {
+    var v = String(f[kv[0]] == null ? '' : f[kv[0]]).trim();
+    if (!v) return;
+    any = true;
+    h += '<div class="rvf-r"><span class="rvf-k">' + esc(kv[1]) + '</span>' + esc(v) + '</div>';
   });
+  if (!any && d.lines && d.lines.length) {
+    d.lines.forEach(function (l) {
+      h += '<p class="sub">' + esc(Array.isArray(l) ? (l[0] + ': ' + (l[1] || '-')) : String(l)) + '</p>';
+    });
+  }
   return h + '</div>';
 }
 function revPhotosCard(d) {
@@ -3603,8 +3648,8 @@ function viewRevItem(it) {
   var ps = it._pkgSite || null;            /* الباكدج: تقييم المخاطر وخطة الطوارئ بتوع نفس الباكدج */
   var ra = (it.kind === 'ra') ? it : ((ps && ps.ra) || null);
   var ep = (it.kind === 'ep') ? it : ((ps && ps.ep) || null);
-  if (ra && ra.data && ra.data.risks && ra.data.risks.length) h += revRisksCard(ra.data);
-  if (ep && ep.data && ep.data.lines && ep.data.lines.length) h += revPlanCard(ep.data);
+  if (ra && ra.data) h += revRisksCard(ra.data);
+  if (ep && ep.data) h += revPlanCard(ep.data);
   if (it.kind === 'package' || it.kind === 'report2') h += revPhotosCard((ps && ps.package && ps.package.data) || d);
   var _snap = it._snap || (it.data && it.data.site) || (ra && ra.data && ra.data.site) || null;
   if (_snap) h += revSiteSummary(_snap);
