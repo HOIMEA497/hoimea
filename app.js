@@ -3571,7 +3571,17 @@ function revRisksCard(d) {
   d = d || {};
   var ans = d.ans || [], txt = d.txt || [];
   var rows = d.risks || [];
-  /* البنود القديمة اللي ملهاش أكواد إجابة: بنرجع للعرض القديم */
+  /* البنود القديمة (قبل ما الأكواد تتبعت) بنستخرج منها الإجابة من آخر خانة في السطر */
+  if (!ans.length && rows.length) {
+    var derived = rows.map(function (r0) {
+      var row = Array.isArray(r0) ? r0 : [r0.h || r0.n || '', r0.c || '', r0.s != null ? r0.s : '', r0.l != null ? r0.l : '', r0.score != null ? r0.score : ''];
+      var last = String(row[row.length - 1] == null ? '' : row[row.length - 1]).trim();
+      var k = RISK_CH.indexOf(last);
+      return k >= 0 ? RISK_KEYS[k] : '';
+    });
+    if (derived.length && derived.filter(Boolean).length === derived.length) ans = derived;
+  }
+  /* لو الاستخراج فشل: بنرجع للعرض القديم */
   if (!ans.length && rows.length) {
     var ho = '<div class="card"><b>البنود (' + rows.length + ')</b>';
     rows.forEach(function (r0) {
