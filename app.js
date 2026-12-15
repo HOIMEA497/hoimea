@@ -3266,7 +3266,8 @@ function revPayload(kind) {
   if (kind === 'ra') {
     var rr = riskEnsure();
     var ans = RISK_ITEMS.map(function (it, i) { return riskAnswer(i); });
-    var txt = RISK_ITEMS.map(function (it, i) { return rr.t[i] || ''; });
+    /* ملاحظات البنود مش موجودة في الفورم؛ rr.t دي طوابع وقت الإجابة فمش بتتبعت */
+    var txt = RISK_ITEMS.map(function () { return ''; });
     payload = { risks: riskFormRows(), note: (state.globalNote || '').trim(), ans: ans, txt: txt, site: siteSnapshot() };
   } else if (kind === 'ep') {
     var f = riskEnsure().f99, ff = {};
@@ -3322,7 +3323,7 @@ function revRestore(item) {
       if (ra && ra.ans && ra.ans.length) {
         for (var i = 0; i < RISK_ITEMS.length && i < ra.ans.length; i++) {
           if (ra.ans[i]) r.a[i + 1] = ra.ans[i];
-          if (ra.txt && ra.txt[i]) r.t[i + 1] = ra.txt[i];
+          /* ra.txt القديمة كانت طوابع وقت — مش بنكتبها في خريطة الوقت */
         }
       }
       var ep = j && j.ok && j.ep && j.ep.data;
@@ -3561,6 +3562,15 @@ function revSiteSummary(snap) {
 /* كروت القراءة: بنود تقييم المخاطر، خطة الطوارئ، وصور الباكدج — بتتستخدم في بند مسؤول السلامة
    وفي بند الباكدج اللي الإدارة بتعتمده. */
 /* الفورم في وضع قراءة: نفس بنود الفورم ونفس الاختيارات، والخيار اللي اتختار بيبان مفعّل */
+/* الملاحظة بتظهر بس لو نص حقيقي: أي رقم لوحده (طابع وقت) مبيتعرضش كملاحظة */
+function revNoteText(v) {
+  if (v == null) return '';
+  if (typeof v === 'number') return '';
+  var s = String(v).trim();
+  if (!s) return '';
+  if (/^[0-9]+$/.test(s)) return '';
+  return s;
+}
 function revChip(label, on) {
   return '<span class="rvf-chip' + (on ? ' on' : '') + '">' + (on ? '✓ ' : '') + esc(label) + '</span>';
 }
@@ -3603,7 +3613,8 @@ function revRisksCard(d) {
       '<span class="rvf-k" style="margin-inline-start:14px">الاحتمالية</span><b>' + esc(String(ii[1] == null ? '-' : ii[1])) + '</b>' +
       '<span class="rvf-k" style="margin-inline-start:14px">التقييم</span><b>' + esc(String(ii[2] == null ? '-' : ii[2])) + '</b></div>';
     h += '<div class="rvf-chips">' + RISK_CH.map(function (c, k) { return revChip(c, v === RISK_KEYS[k]); }).join('') + '</div>';
-    if (txt[i]) h += '<div class="rvf-note">' + esc(txt[i]) + '</div>';
+    var _nt = revNoteText(txt[i]);
+    if (_nt) h += '<div class="rvf-note">' + esc(_nt) + '</div>';
     h += '</div>';
   });
   if (d.note) h += '<p class="sub" style="margin-top:10px">ملاحظة: ' + esc(d.note) + '</p>';
