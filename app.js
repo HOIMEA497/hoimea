@@ -777,7 +777,8 @@ async function finishPackage(reason) {
       globalNote: state.globalNote,
       risk: JSON.parse(JSON.stringify(riskEnsure())),
       shotIds: pkgState.shotIds.slice(),
-      count: state.shots.length
+      count: state.shots.length,
+      saved: state.pkgSaved || ''
     };
     archives = archives.filter(function (a) { return a.id !== pkg.id; });
     archives.unshift(pkg);
@@ -791,7 +792,7 @@ async function finishPackage(reason) {
   /* مسؤول السلامة بيفضل زي ما هو: نفس الشخص على نفس التليفون */
   state.meta = { siteName:'', siteCode:'', type:'RT', section:'Civil', date: todayISO(), engineer:'', team:'', officer: state.meta.officer || '', driver:'', plate:'', gov:'', activity:'', contractor:'' };
   exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
-  state.uploaded = false; state.sentAt = 0; state.sending = false; state.sendErr = '';
+  state.uploaded = false; state.sentAt = 0; state.sending = false; state.sendErr = ''; state.pkgSaved = '';
   pkgState = { id: newPkgId(), shotIds: [] };
   await persistKV();
   persistPkg();
@@ -836,7 +837,8 @@ function viewArchive() {
     archives.forEach(function (a, i) {
       html += '<div class="card"><b>' + esc(a.folder) + '</b>' +
         '<p class="sub">' + a.count + ' صورة · اتقفل ' + esc(Helpers.stampText(a.finishedAt)) +
-        (a.sentAt ? ' · التقرير اتبعت' : '') + '</p>' +
+        (a.sentAt ? ' · التقرير اتبعت' : '') +
+        (a.saved === 'ok' ? ' · نسخة السيرفر: محفوظة' : (a.saved === 'failed' ? ' · نسخة السيرفر: مش محفوظة' : '')) + '</p>' +
         '<div class="btn-row"><button type="button" class="btn secondary" data-act="restore-pkg" data-i="' + i + '">افتح الباكدج ده تاني</button></div></div>';
     });
   }
@@ -1524,9 +1526,9 @@ function viewExport() {
       '<div class="btn-row"><button type="button" class="btn" style="font-size:17px" data-act="send-report"' +
       (state.sending ? ' disabled' : '') + '>ارسل التقرير وابدء باكدج جديد</button></div>' +
       (state.sending ? '<div class="issue"><b>بنبعت التقرير</b><span id="sendtxt">' + esc(state.sendMsg || 'بنجهّز التقرير...') + '</span><div class="progress" style="margin-top:8px"><i id="sendbar" style="width:' + (state.sendPct || 0) + '%"></i></div></div>' : '') +
-      (state.sentAt && !state.sending ? '<div class="issue ok"><b>اتبعث</b>تقرير الإكسل وصل في ' + esc(new Date(state.sentAt).toLocaleString('ar-EG-u-nu-latn')) + '</div>' : '') +
+      (state.sentAt && !state.sending && !state.sendErr ? '<div class="issue ok"><b>اتبعث</b>تقرير الإكسل وصل في ' + esc(new Date(state.sentAt).toLocaleString('ar-EG-u-nu-latn')) + '</div>' : '') +
       outboxHtml() +
-      (state.sendErr && !state.sending ? '<div class="issue bad"><b>مش اتبعت</b>' + esc(state.sendErr) +
+      (state.sendErr && !state.sending ? '<div class="issue bad"><b>' + esc(state.sendErrTitle || 'مش اتبعت') + '</b>' + esc(state.sendErr) +
         '<button type="button" class="btn ghost" style="min-height:36px;margin-top:6px" data-act="send-report">جرّب تاني</button></div>' : '') +
       '</div>';
   }
@@ -2113,7 +2115,7 @@ async function doResetAll() {
   state.preview = null; state.reject = null;
   state.meta = { siteName:'', siteCode:'', type:'RT', section:'Civil', date:todayISO(), engineer:'', team:'', officer:'', driver:'', plate:'', gov:'', activity:'', contractor:'' };
   exportState = { busy:false, blob:null, name:'', err:'' };
-  state.uploaded = false; state.sentAt = 0; state.sending = false; state.sendErr = '';
+  state.uploaded = false; state.sentAt = 0; state.sending = false; state.sendErr = ''; state.pkgSaved = '';
   pkgState = { id: newPkgId(), shotIds: [] };
   if (db) { try { await idbClear('shots'); } catch (e) {} }
   await persistKV();
@@ -2700,7 +2702,7 @@ async function revGateOk() {
 async function doSendReport() {
   if (state.sending || !CONFIG.uploadUrl) return;
   state.sending = true;
-  state.sendErr = '';
+  state.sendErr = ''; state.sendErrTitle = '';
   state.sendMsg = 'بنجهّز التقرير...'; state.sendPct = 3;
   render();
   var tAll = Date.now();
@@ -2745,14 +2747,24 @@ async function doSendReport() {
     if (res.status === 401) await noteAuthRefused({ status: 401, clone: function () { return { json: function () { return Promise.resolve({}); }, text: function () { return Promise.resolve(res.responseText || ''); } }; }, json: function () { return Promise.resolve({}); }, text: function () { return Promise.resolve(res.responseText || ''); } });
     if (res.status < 200 || res.status >= 300) throw { kind: 'http', status: res.status };
     state.sentAt = Date.now();
+    sendProg('بنحفظ نسخة من التقرير على السيرفر...', 92);
+    /* نسخة السيرفر: محاولة + إعادتين. لو فشلت، المستخدم لازم يعرف وميتقالوش «تم» */
+    var savedOk = await storeSentFile(blob, nm, siteField, state.meta.officer || '', state.meta.date || todayISO());
+    state.pkgSaved = savedOk ? 'ok' : 'failed';
     /* نفس الملف اللي اتبعت بنحفظ نسخة منه على السيرفر كمان، عشان يبقى قابل للتنزيل بعدين */
     if ((state.mode || 'physical') === 'physical' && revRole() === 'safety') {
-      try { await revFetch('?submit=1', { method: 'POST', body: { kind: 'package', pkg: apprPkgId(), site: (state.meta.siteName || ''), section: (state.meta.section || ''), officer: (state.meta.officer || ''), mode: 'physical', data: { shots: state.shots.length, steps: STEPS.length, completed_by: 'safety', photos: pkgThumbs() } } }); } catch (e) {}
+      try { await revFetch('?submit=1', { method: 'POST', body: { kind: 'package', pkg: apprPkgId(), site: (state.meta.siteName || ''), section: (state.meta.section || ''), officer: (state.meta.officer || ''), mode: 'physical', data: { shots: state.shots.length, steps: STEPS.length, completed_by: 'safety', photos: pkgThumbs(), saved: state.pkgSaved } } }); } catch (e) {}
     }
-    sendProg('بنحفظ نسخة من التقرير على السيرفر...', 92);
-    await storeSentFile(blob, nm, siteField, state.meta.officer || '', state.meta.date || todayISO());
     state.sending = false;
     exportState.sendMs = Date.now() - tAll;
+    if (!savedOk) {
+      /* التقرير وصل تليجرام بس نسخة السيرفر فشلت: مفيش «تم»، والباكدج بيفضل مفتوح عشان يتبعت تاني */
+      state.sendErr = 'التقرير اتبعت بس محفوظش على السيرفر. متمسحش الصور من التليفون وابعتلي تاني.';
+      state.sendErrTitle = 'اتبعت بس مش محفوظ';
+      state.sendPct = 100;
+      render();
+      return;
+    }
     var closed = await finishPackage('sent');
     toast(closed ? 'التقرير اتبعت - الباكدج اتقفل وبدأت واحد جديد' : 'التقرير اتبعت');
   } catch (e) {
@@ -2840,26 +2852,35 @@ async function storeSentFile(blob, name, site, officer, date) {
     } catch (e) {}
   }
   if (!body) return false;
-  try {
-    var fd = new FormData();
-    fd.append('file', new File([body], fname, { type: mime }));
-    fd.append('site', site || '');
-    fd.append('officer', officer || '');
-    fd.append('date', date || todayISO());
-    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-    var tm = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 20000) : null;
-    var res = await fetch(CONFIG.uploadUrl, {
-      method: 'POST',
-      headers: { 'x-app-ver': APP_VER },
-      body: fd,
-      signal: ctl ? ctl.signal : undefined
-    });
-    if (tm) clearTimeout(tm);
-    if (res.status === 401) await noteAuthRefused(res);
-    return res.ok;
-  } catch (e) {
-    return false;
+  /* محاولة أولى + إعادتين. أي فشل (نت/سيرفر) بيتعاد تاني قبل ما نعتبره فشل نهائي */
+  var ATTEMPTS = 3;
+  for (var attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    try {
+      var fd = new FormData();
+      fd.append('file', new File([body], fname, { type: mime }));
+      fd.append('site', site || '');
+      fd.append('officer', officer || '');
+      fd.append('date', date || todayISO());
+      var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var tm = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 20000) : null;
+      var res = await fetch(CONFIG.uploadUrl, {
+        method: 'POST',
+        headers: { 'x-app-ver': APP_VER },
+        body: fd,
+        signal: ctl ? ctl.signal : undefined
+      });
+      if (tm) clearTimeout(tm);
+      if (res.ok) return true;
+      if (res.status === 401) await noteAuthRefused(res);
+      /* 413/4xx مش هتتحل بإعادة المحاولة */
+      if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) return false;
+    } catch (e) {}
+    if (attempt < ATTEMPTS) {
+      sendProg('محفوظش على السيرفر — بنحاول تاني (' + attempt + '/' + (ATTEMPTS - 1) + ')...', 92);
+      await new Promise(function (r) { setTimeout(r, 1200 * attempt); });
+    }
   }
+  return false;
 }
 
 /* ---- capture: native camera in the APK, file input in the browser ---- */
@@ -3777,7 +3798,14 @@ function viewRevItem(it) {
   var ep = (it.kind === 'ep') ? it : ((ps && ps.ep) || null);
   if (ra && ra.data) h += revRisksCard(ra.data);
   if (ep && ep.data) h += revPlanCard(ep.data);
-  if (it.kind === 'package' || it.kind === 'report2') h += revPhotosCard((ps && ps.package && ps.package.data) || d);
+  if (it.kind === 'package' || it.kind === 'report2') {
+    var _pd = (ps && ps.package && ps.package.data) || d;
+    h += revPhotosCard(_pd);
+    if (_pd && (_pd.saved === 'ok' || _pd.saved === 'failed')) {
+      h += '<div class="issue ' + (_pd.saved === 'ok' ? 'ok' : 'bad') + '"><b>نسخة السيرفر</b>' +
+        (_pd.saved === 'ok' ? 'محفوظة على السيرفر.' : 'مش محفوظة على السيرفر — التقرير اتبعت بس الملف مش متحفظ.') + '</div>';
+    }
+  }
   var _snap = it._snap || (it.data && it.data.site) || (ra && ra.data && ra.data.site) || null;
   if (_snap) h += revSiteSummary(_snap);
   else if (it._snapLoad) h += '<div class="card"><p class="sub">بنجيب بيانات الموقع اللي جت مع الطلب...</p></div>';
