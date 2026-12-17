@@ -2791,7 +2791,7 @@ async function doSendReport() {
     exportState.sendMs = Date.now() - tAll;
     if (!savedOk) {
       /* التقرير وصل تليجرام بس نسخة السيرفر فشلت: مفيش «تم»، والباكدج بيفضل مفتوح عشان يتبعت تاني */
-      state.sendErr = 'التقرير اتبعت بس محفوظش على السيرفر. متمسحش الصور من التليفون وابعتلي تاني.';
+      state.sendErr = SAVED_FAIL_MSG;
       state.sendErrTitle = 'اتبعت بس مش محفوظ';
       state.sendPct = 100;
       render();
