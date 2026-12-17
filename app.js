@@ -619,6 +619,9 @@ var state = {
   sentAt: 0,        // وقت آخر إرسال ناجح لتقرير الإكسل
   sending: false,
   sendErr: '',
+  sentReceipt: null,   // إيصال إرسال: التقرير وصل تيليجرام — الزرار بعد كده بيحفظ نسخة السيرفر بس
+  needSendAgain: false,
+  sendAgainOk: false,
   pending: null,     // تقرير مستني الشبكة (بيتبعت لوحده)
   outbox: [],        // طابور التقارير المستنية الشبكة
   sendMsg: '',
@@ -793,6 +796,7 @@ async function finishPackage(reason) {
   state.meta = { siteName:'', siteCode:'', type:'RT', section:'Civil', date: todayISO(), engineer:'', team:'', officer: state.meta.officer || '', driver:'', plate:'', gov:'', activity:'', contractor:'' };
   exportState = { busy:false, blob:null, name:'', err:'', saving:null, savedPath:'' };
   state.uploaded = false; state.sentAt = 0; state.sending = false; state.sendErr = ''; state.pkgSaved = '';
+  await receiptClear();
   pkgState = { id: newPkgId(), shotIds: [] };
   await persistKV();
   persistPkg();
@@ -1520,16 +1524,23 @@ function viewExport() {
 
   /* ارسل التقرير: بيتبعت لوحده على السيرفر (إكسل خفيف بالصور جوّاه) من غير زيب */
   if (CONFIG.uploadUrl) {
+    var _recBad = !!(state.sentReceipt && state.sentReceipt.saved !== 'ok');
     html += '<div class="card"><b>تقرير الإكسل</b>' +
       '<p class="sub">ارسل لمسؤول السلامه</p>' +
       '<div class="issue warn">سيتم ارسال التقرير وبدء باكدج جديد</div>' +
-      '<div class="btn-row"><button type="button" class="btn" style="font-size:17px" data-act="send-report"' +
-      (state.sending ? ' disabled' : '') + '>ارسل التقرير وابدء باكدج جديد</button></div>' +
+      (_recBad
+        ? '<div class="btn-row"><button type="button" class="btn" style="font-size:17px" data-act="retry-save"' + (state.sending ? ' disabled' : '') + '>احفظ نسخة السيرفر تاني</button></div>'
+        : '<div class="btn-row"><button type="button" class="btn" style="font-size:17px" data-act="send-report"' + (state.sending ? ' disabled' : '') + '>ارسل التقرير وابدء باكدج جديد</button></div>') +
       (state.sending ? '<div class="issue"><b>بنبعت التقرير</b><span id="sendtxt">' + esc(state.sendMsg || 'بنجهّز التقرير...') + '</span><div class="progress" style="margin-top:8px"><i id="sendbar" style="width:' + (state.sendPct || 0) + '%"></i></div></div>' : '') +
       (state.sentAt && !state.sending && !state.sendErr ? '<div class="issue ok"><b>اتبعث</b>تقرير الإكسل وصل في ' + esc(new Date(state.sentAt).toLocaleString('ar-EG-u-nu-latn')) + '</div>' : '') +
       outboxHtml() +
-      (state.sendErr && !state.sending ? '<div class="issue bad"><b>' + esc(state.sendErrTitle || 'مش اتبعت') + '</b>' + esc(state.sendErr) +
-        '<button type="button" class="btn ghost" style="min-height:36px;margin-top:6px" data-act="send-report">جرّب تاني</button></div>' : '') +
+      ((state.sendErr || _recBad) && !state.sending ? '<div class="issue bad"><b>' + esc(state.sendErrTitle || (_recBad ? 'اتبعت بس مش محفوظ' : 'مش اتبعت')) + '</b>' + esc(state.sendErr || SAVED_FAIL_MSG) +
+        (_recBad
+          ? '<button type="button" class="btn ghost" style="min-height:36px;margin-top:6px" data-act="retry-save">احفظ نسخة السيرفر تاني</button>' +
+            '<button type="button" class="btn ghost" style="min-height:36px;margin-top:6px" data-act="send-again">ابعت تقرير جديد</button>'
+          : (state.needSendAgain
+              ? '<button type="button" class="btn ghost" style="min-height:36px;margin-top:6px" data-act="send-again">ابعت تقرير جديد</button>'
+              : '<button type="button" class="btn ghost" style="min-height:36px;margin-top:6px" data-act="send-report">جرّب تاني</button>')) + '</div>' : '') +
       '</div>';
   }
 
@@ -1651,6 +1662,8 @@ function bindEvents() {
     else if (act === 'download') { doDownload(); }
     else if (act === 'upload') { doUpload(); }
     else if (act === 'send-report') { doSendReport(); }
+    else if (act === 'retry-save') { retrySaveOnly(); }
+    else if (act === 'send-again') { state.dlg = { ok: 'أيوه ابعت تاني', no: 'رجوع', act: 'send-again', msg: 'التقرير اللي فات اتبعت خلاص لمسؤول السلامة. لو كملت، هيستلم تقرير تاني. متأكد؟' }; render(); }
     else if (act === 'retry-send') { flushOutbox(true); }
     else if (act === 'ob-send') { flushOutbox(true, t.getAttribute('data-id') || ''); }
     else if (act === 'ob-del') {
@@ -1662,7 +1675,11 @@ function bindEvents() {
     else if (act === 'reset') { doReset(); }
     else if (act === 'reset-all') { resetAll(); }
     else if (act === 'dlg-no') { state.dlg = null; render(); }
-    else if (act === 'dlg-ok') { var _d = state.dlg; state.dlg = null; render(); if (_d && _d.act === 'reset') doResetAll(); }
+    else if (act === 'dlg-ok') {
+      var _d = state.dlg; state.dlg = null; render();
+      if (_d && _d.act === 'reset') doResetAll();
+      else if (_d && _d.act === 'send-again') { state.sendAgainOk = true; doSendReport(); }
+    }
     else if (act === 'check-set') {
       var sid = t.getAttribute('data-step');
       var cid = t.getAttribute('data-check');
@@ -2116,6 +2133,7 @@ async function doResetAll() {
   state.meta = { siteName:'', siteCode:'', type:'RT', section:'Civil', date:todayISO(), engineer:'', team:'', officer:'', driver:'', plate:'', gov:'', activity:'', contractor:'' };
   exportState = { busy:false, blob:null, name:'', err:'' };
   state.uploaded = false; state.sentAt = 0; state.sending = false; state.sendErr = ''; state.pkgSaved = '';
+  await receiptClear();
   pkgState = { id: newPkgId(), shotIds: [] };
   if (db) { try { await idbClear('shots'); } catch (e) {} }
   await persistKV();
@@ -2701,6 +2719,17 @@ async function revGateOk() {
 
 async function doSendReport() {
   if (state.sending || !CONFIG.uploadUrl) return;
+  /* إيصال الإرسال: لو التقرير ده وصل تيليجرام قبل كده، مش بنبعته تاني من غير تأكيد صريح من المستخدم */
+  var _rec0 = await receiptGet();
+  if (_rec0 && _rec0.saved !== 'ok' && !state.sendAgainOk) {
+    state.sending = false;
+    state.sendErr = 'التقرير ده اتبعت خلاص لمسؤول السلامة. الناقص نسخة السيرفر بس، فاضغط «احفظ نسخة السيرفر تاني». ولو عايز تبعت تقرير جديد خالص، ده محتاج تأكيد منك.';
+    state.sendErrTitle = 'اتبعت خلاص — مش هنبعته تاني';
+    state.needSendAgain = true;
+    render();
+    return;
+  }
+  state.sendAgainOk = false;
   state.sending = true;
   state.sendErr = ''; state.sendErrTitle = '';
   state.sendMsg = 'بنجهّز التقرير...'; state.sendPct = 3;
@@ -2747,10 +2776,13 @@ async function doSendReport() {
     if (res.status === 401) await noteAuthRefused({ status: 401, clone: function () { return { json: function () { return Promise.resolve({}); }, text: function () { return Promise.resolve(res.responseText || ''); } }; }, json: function () { return Promise.resolve({}); }, text: function () { return Promise.resolve(res.responseText || ''); } });
     if (res.status < 200 || res.status >= 300) throw { kind: 'http', status: res.status };
     state.sentAt = Date.now();
+    /* إيصال الإرسال (بيتحفظ على التليفون): أي إعادة محاولة بعد كده بتحفظ نسخة السيرفر بس */
+    await receiptSet({ id: sendId, name: nm, site: siteField, officer: state.meta.officer || '', date: state.meta.date || todayISO(), at: Date.now(), saved: 'pending', blob: blob, pkgId: apprPkgId() });
     sendProg('بنحفظ نسخة من التقرير على السيرفر...', 92);
     /* نسخة السيرفر: محاولة + إعادتين. لو فشلت، المستخدم لازم يعرف وميتقالوش «تم» */
     var savedOk = await storeSentFile(blob, nm, siteField, state.meta.officer || '', state.meta.date || todayISO());
     state.pkgSaved = savedOk ? 'ok' : 'failed';
+    if (state.sentReceipt) { state.sentReceipt.saved = savedOk ? 'ok' : 'failed'; await receiptSet(state.sentReceipt); }
     /* نفس الملف اللي اتبعت بنحفظ نسخة منه على السيرفر كمان، عشان يبقى قابل للتنزيل بعدين */
     if ((state.mode || 'physical') === 'physical' && revRole() === 'safety') {
       try { await revFetch('?submit=1', { method: 'POST', body: { kind: 'package', pkg: apprPkgId(), site: (state.meta.siteName || ''), section: (state.meta.section || ''), officer: (state.meta.officer || ''), mode: 'physical', data: { shots: state.shots.length, steps: STEPS.length, completed_by: 'safety', photos: pkgThumbs(), saved: state.pkgSaved } } }); } catch (e) {}
@@ -2765,6 +2797,7 @@ async function doSendReport() {
       render();
       return;
     }
+    await receiptClear();
     var closed = await finishPackage('sent');
     toast(closed ? 'التقرير اتبعت - الباكدج اتقفل وبدأت واحد جديد' : 'التقرير اتبعت');
   } catch (e) {
@@ -2841,6 +2874,66 @@ async function doUpload() {
 
 
 /* تخزين نسخة من الملف اللي اتبعت على سيرفر الشركة (باكدج) — لو فشل مش بيأثر على الإرسال */
+/* ---------------- إيصال الإرسال + إعادة حفظ نسخة السيرفر بس ---------------- */
+var RECEIPT_KEY = 'sentReceipt';
+var SAVED_FAIL_MSG = 'التقرير اتبعت بس محفوظش على السيرفر. متمسحش الصور من التليفون وابعتلي تاني.';
+
+async function receiptSet(rec) {
+  state.sentReceipt = rec || null;
+  try { if (rec) await idbPut('kv', rec, RECEIPT_KEY); else await idbDel('kv', RECEIPT_KEY); } catch (e) {}
+}
+async function receiptGet() {
+  if (state.sentReceipt && state.sentReceipt.blob) return state.sentReceipt;
+  try {
+    var r = await idbGet('kv', RECEIPT_KEY);
+    if (r && r.blob) { state.sentReceipt = r; return r; }
+  } catch (e) {}
+  return null;
+}
+async function receiptClear() {
+  state.sentReceipt = null;
+  state.needSendAgain = false;
+  state.sendAgainOk = false;
+  try { await idbDel('kv', RECEIPT_KEY); } catch (e) {}
+}
+
+/* الزرار بعد فشل نسخة السيرفر: بيعيد الحفظ بس — مفيش إرسال تاني لتيليجرام */
+async function retrySaveOnly() {
+  if (state.sending) return;
+  var rec = await receiptGet();
+  if (!rec || !rec.blob) {
+    state.sending = false;
+    state.sendErr = 'مش لاقي الملف اللي اتبعت على التليفون، فمش هينفع نحفظ نسخة السيرفر لوحده. لو عايز تبعت تقرير تاني لمسؤول السلامة، ده محتاج تأكيد منك.';
+    state.sendErrTitle = 'نسخة السيرفر لسه ناقصة';
+    state.needSendAgain = true;
+    render();
+    return;
+  }
+  state.sending = true; state.sendErr = ''; state.sendErrTitle = '';
+  state.sendMsg = 'بنحفظ نسخة من التقرير على السيرفر...'; state.sendPct = 92;
+  render();
+  var okSaved = false;
+  try { okSaved = await storeSentFile(rec.blob, rec.name, rec.site, rec.officer, rec.date); } catch (e) { okSaved = false; }
+  state.pkgSaved = okSaved ? 'ok' : 'failed';
+  rec.saved = okSaved ? 'ok' : 'failed';
+  await receiptSet(rec);
+  if ((state.mode || 'physical') === 'physical' && revRole() === 'safety') {
+    try { await revFetch('?submit=1', { method: 'POST', body: { kind: 'package', pkg: apprPkgId(), site: (state.meta.siteName || ''), section: (state.meta.section || ''), officer: (state.meta.officer || ''), mode: 'physical', data: { shots: state.shots.length, steps: STEPS.length, completed_by: 'safety', photos: pkgThumbs(), saved: state.pkgSaved } } }); } catch (e) {}
+  }
+  state.sending = false;
+  if (!okSaved) {
+    state.sendErr = SAVED_FAIL_MSG;
+    state.sendErrTitle = 'اتبعت بس مش محفوظ';
+    state.sendPct = 100;
+    render();
+    toast('لسه مش محفوظ على السيرفر');
+    return;
+  }
+  await receiptClear();
+  var closed = await finishPackage('sent');
+  toast(closed ? 'التقرير اتبعت - الباكدج اتقفل وبدأت واحد جديد' : 'التقرير اتبعت');
+}
+
 async function storeSentFile(blob, name, site, officer, date) {
   if (!CONFIG.uploadUrl || !HOIAUTH() || navigator.onLine === false) return false;
   var body = blob, fname = name || 'REPORT.xlsx', mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -2979,6 +3072,7 @@ async function boot() {
     allShots.forEach(function (s) { byId[s.id] = s; });
     var pkgKV = await idbGet('kv', 'pkg');
     var archKV = await idbGet('kv', 'archives');
+    try { var _rc0 = await idbGet('kv', RECEIPT_KEY); if (_rc0 && _rc0.blob) state.sentReceipt = _rc0; } catch (eR) {}
     archives = Array.isArray(archKV) ? archKV : [];
     if (pkgKV && pkgKV.id && Array.isArray(pkgKV.shotIds)) {
       pkgState = { id: pkgKV.id, shotIds: pkgKV.shotIds.slice() };
@@ -3043,6 +3137,7 @@ window.__app = {
 function overlayHtml() {
   if (state.dlg) {
     return '<div class="overlay"><div class="ovcard">' +
+      (state.dlg.msg ? '<div class="issue bad" style="margin-bottom:10px">' + esc(state.dlg.msg) + '</div>' : '') +
       '<div class="btn-row" style="margin-top:0"><button type="button" class="btn danger" data-act="dlg-ok" style="min-height:46px">' + esc(state.dlg.ok) + '</button></div>' +
       '<div class="btn-row"><button type="button" class="btn ghost" data-act="dlg-no" style="min-height:46px">' + esc(state.dlg.no) + '</button></div>' +
       '</div></div>';
